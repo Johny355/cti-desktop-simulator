@@ -2,7 +2,7 @@
 
 An interactive, browser-based **Cyber Threat Intelligence (CTI) Analyst Workstation** simulator built as a realistic virtual desktop environment. Designed to bridge the gap between theory and real-world SOC/CTI triage without gamified distractions.
 
-**[Live Demo](https://Johny355.github.io/sentinel-cti-workstation/)** *(GitHub Pages)*
+**[Live Demo](https://Johny355.github.io/cti-desktop-simulator/)** *(GitHub Pages)*
 
 ![SENTINEL OS Workstation Preview](assets/screenshot.png)
 
@@ -59,7 +59,7 @@ sentinel-cti-workstation/
 
 1. Clone the repository:
    ```bash
-   git clone [https://github.com/YOUR_USERNAME/sentinel-cti-workstation.git](https://github.com/YOUR_USERNAME/sentinel-cti-workstation.git)
+   git clone [https://github.com/YOUR_USERNAME/cti-desktop-simulator.git](https://github.com/YOUR_USERNAME/cti-desktop-simulator.git)
    ```
 2. Open `index.html` directly in any modern browser.
 
