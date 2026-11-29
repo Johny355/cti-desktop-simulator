@@ -132,6 +132,9 @@
 
     function getActiveOsint() {
       const c = getCaseObj();
+      if (CTIOS.getActiveCaseOsint) {
+        return CTIOS.getActiveCaseOsint(c);
+      }
       return c && c.osint ? c.osint : null;
     }
 

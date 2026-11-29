@@ -259,12 +259,21 @@
 
   const OP_MAP = new Map(OPERATIONS.map((o) => [o.type, o]));
 
-  // Persist session recipe + input across window close/reopen
+  // Persist session recipe + input across window close/reopen within the active case,
+  // and completely reset when switching to another case.
   const sessionState = {
     inputText: '',
     recipe: [],
     nextStepId: 1
   };
+
+  if (CTIOS.bus) {
+    CTIOS.bus.on('case:changed', () => {
+      sessionState.inputText = '';
+      sessionState.recipe = [];
+      sessionState.nextStepId = 1;
+    });
+  }
 
   let unsubDecoderInput = null;
 

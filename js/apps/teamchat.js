@@ -63,12 +63,25 @@
       }
     };
 
-    // Hydrate any stages already unlocked in localStorage
+    // Hydrate any stages or timeline phases already unlocked in localStorage
     if (caseData && Array.isArray(caseData.stages) && CTIOS.isStageUnlocked) {
       caseData.stages.forEach((stage) => {
         if (CTIOS.isStageUnlocked(caseId, stage.id)) {
           st.appliedStages.add(stage.id);
           (stage.teamchat || []).forEach((item) => {
+            const targetCh = st.channels[item.channelId || 'inc-triage'];
+            if (targetCh) {
+              targetCh.messages.push(Object.assign({ isStageAlert: true }, item));
+            }
+          });
+        }
+      });
+    }
+    if (caseData && caseData.timeline && Array.isArray(caseData.timeline.phases) && CTIOS.isStageUnlocked) {
+      caseData.timeline.phases.forEach((ph, idx) => {
+        if (idx > 0 && CTIOS.isStageUnlocked(caseId, ph.id)) {
+          st.appliedStages.add(ph.id);
+          (ph.teamchat || []).forEach((item) => {
             const targetCh = st.channels[item.channelId || 'inc-triage'];
             if (targetCh) {
               targetCh.messages.push(Object.assign({ isStageAlert: true }, item));
@@ -170,6 +183,18 @@
   CTIOS.bus.on('hardcore:changed', () => {
     if (activeRenderHooks && activeRenderHooks.renderHints) {
       activeRenderHooks.renderHints();
+    }
+  });
+
+  CTIOS.bus.on('timeline:leadFound', () => {
+    if (activeRenderHooks && activeRenderHooks.renderStageControl) {
+      activeRenderHooks.renderStageControl();
+    }
+  });
+
+  CTIOS.bus.on('timeline:advanced', () => {
+    if (activeRenderHooks && activeRenderHooks.renderStageControl) {
+      activeRenderHooks.renderStageControl();
     }
   });
 
@@ -292,6 +317,26 @@
     }
 
     function renderStageControl() {
+      const ts = CTIOS.getTimelineState ? CTIOS.getTimelineState(activeCase) : null;
+      if (ts) {
+        const cur = ts.currentPhase;
+        const btnCls = ts.nextPhase && ts.allLeadsFound ? 'app-btn app-btn-primary app-btn-xs chat-tl-btn' : 'app-btn app-btn-xs chat-tl-btn';
+        const btnLabel = !ts.nextPhase
+          ? cur.label + ' (Final) · Monitors'
+          : ts.allLeadsFound
+            ? cur.label + ' Ready (' + ts.foundCount + '/' + ts.requiredCount + ') · Deploy Monitor'
+            : cur.label + ' · Leads ' + ts.foundCount + '/' + ts.requiredCount;
+        headerActionsEl.innerHTML =
+          '<button type="button" class="' + btnCls + '" title="Open Timeline Progression & Live Monitor">' +
+            escapeHtml(btnLabel) +
+          '</button>';
+        const tlBtn = headerActionsEl.querySelector('.chat-tl-btn');
+        if (tlBtn && CTIOS.openTimelineModal) {
+          tlBtn.addEventListener('click', () => CTIOS.openTimelineModal());
+        }
+        return;
+      }
+
       const stages = activeCase && Array.isArray(activeCase.stages) ? activeCase.stages : [];
       if (stages.length === 0) {
         headerActionsEl.innerHTML = '';
@@ -324,10 +369,12 @@
 
     function renderHints() {
       const isHc = Boolean(CTIOS.isHardcoreMode && CTIOS.isHardcoreMode());
+      const isLocked = Boolean(CTIOS.isHardcoreLocked && CTIOS.isHardcoreLocked());
       if (isHc) {
         hintsLabelEl.textContent = 'Senior Mentor Hints';
-        hintsListEl.innerHTML =
-          '<div class="chat-hardcore-banner">[HARDCORE MODE — HINTS DISABLED] Disable HC in the top bar to re-enable mentor hints.</div>';
+        hintsListEl.innerHTML = isLocked
+          ? '<div class="chat-hardcore-banner">[REAL-WORLD CTI · HARDCORE LOCKED] Senior mentor hints are disabled for Real-World CTI cases.</div>'
+          : '<div class="chat-hardcore-banner">[HARDCORE MODE — HINTS DISABLED] Disable HC in the top bar to re-enable mentor hints.</div>';
         return;
       }
 

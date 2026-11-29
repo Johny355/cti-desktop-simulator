@@ -17,6 +17,9 @@
   const PROGRESS_STORAGE_KEY = 'sentinel_os_case_progress';
   const HARDCORE_STORAGE_KEY = 'sentinel_os_hardcore_mode';
   const STAGES_STORAGE_KEY = 'sentinel_os_unlocked_stages';
+  const TIMELINE_LEADS_STORAGE_KEY = 'sentinel_os_timeline_leads';
+  const TIMELINE_MONITORS_STORAGE_KEY = 'sentinel_os_timeline_monitors';
+  const MISP_USER_EVENTS_STORAGE_KEY = 'sentinel_os_user_misp_events';
   const ICON_POSITIONS_STORAGE_KEY = 'sentinel_os_desktop_icon_positions';
   const ICON_GRID_OFFSET_X = 16;
   const ICON_GRID_OFFSET_Y = 16;
@@ -213,29 +216,55 @@
   });
 
   /* ------------------------------------------------------------------------
-     Hardcore Mode Manager (Persisted in localStorage)
+     Hardcore Mode Manager (Persisted in localStorage + Locked Case Support)
      ------------------------------------------------------------------------ */
   let hardcoreMode = safeStorageGet(HARDCORE_STORAGE_KEY, '0') === '1';
   let hardcoreToggleEl = null;
 
-  function syncHardcoreUi() {
-    if (document.body) {
-      document.body.classList.toggle('is-hardcore', hardcoreMode);
-    }
-    if (hardcoreToggleEl) {
-      hardcoreToggleEl.classList.toggle('is-active', hardcoreMode);
-      hardcoreToggleEl.setAttribute('aria-pressed', String(hardcoreMode));
-      hardcoreToggleEl.title = hardcoreMode
-        ? 'Hardcore Mode ACTIVE — Hints disabled & GeoIP verdicts hidden (click to disable)'
-        : 'Hardcore Mode: Disable TeamChat mentor hints & hide GeoIP verdict tags';
-    }
+  const LOCK_SVG =
+    '<svg class="hc-lock-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>' +
+      '<path d="M7 11V7a5 5 0 0 1 10 0v4"/>' +
+    '</svg>';
+
+  function isHardcoreLocked(caseObj) {
+    const c = caseObj || getActiveCase();
+    return Boolean(c && c.forceHardcore === true);
   }
 
   function isHardcoreMode() {
-    return hardcoreMode;
+    return isHardcoreLocked() || hardcoreMode;
+  }
+
+  function syncHardcoreUi() {
+    const locked = isHardcoreLocked();
+    const effective = locked || hardcoreMode;
+
+    if (document.body) {
+      document.body.classList.toggle('is-hardcore', effective);
+      document.body.classList.toggle('is-hardcore-locked', locked);
+    }
+    if (hardcoreToggleEl) {
+      hardcoreToggleEl.classList.toggle('is-active', effective);
+      hardcoreToggleEl.classList.toggle('is-locked', locked);
+      hardcoreToggleEl.disabled = locked;
+      hardcoreToggleEl.setAttribute('aria-pressed', String(effective));
+      hardcoreToggleEl.innerHTML = locked
+        ? '<span class="hc-dot" aria-hidden="true"></span>HC ' + LOCK_SVG
+        : '<span class="hc-dot" aria-hidden="true"></span>HC';
+      hardcoreToggleEl.title = locked
+        ? 'Hardcore Mode is locked for Real-World CTI cases'
+        : effective
+          ? 'Hardcore Mode ACTIVE — Hints disabled & GeoIP verdicts hidden (click to disable)'
+          : 'Hardcore Mode: Disable TeamChat mentor hints & hide GeoIP verdict tags';
+    }
   }
 
   function setHardcoreMode(enabled) {
+    if (isHardcoreLocked()) {
+      syncHardcoreUi();
+      return true;
+    }
     const next = Boolean(enabled);
     if (hardcoreMode === next) {
       syncHardcoreUi();
@@ -244,11 +273,19 @@
     hardcoreMode = next;
     safeStorageSet(HARDCORE_STORAGE_KEY, hardcoreMode ? '1' : '0');
     syncHardcoreUi();
-    bus.emit('hardcore:changed', { enabled: hardcoreMode });
+    bus.emit('hardcore:changed', { enabled: hardcoreMode, locked: false });
     return hardcoreMode;
   }
 
   function toggleHardcoreMode() {
+    if (isHardcoreLocked()) {
+      showToast(
+        'Hardcore Mode Locked',
+        'Hardcore Mode is locked for Real-World CTI cases.',
+        'normal'
+      );
+      return true;
+    }
     return setHardcoreMode(!hardcoreMode);
   }
 
@@ -302,6 +339,24 @@
     safeStorageSetJson(STAGES_STORAGE_KEY, unlockedStagesMap);
   }
 
+  let discoveredLeadsMap = safeStorageGetJson(TIMELINE_LEADS_STORAGE_KEY, {});
+  let deployedMonitorsMap = safeStorageGetJson(TIMELINE_MONITORS_STORAGE_KEY, {});
+  let userMispEventsMap = safeStorageGetJson(MISP_USER_EVENTS_STORAGE_KEY, {});
+  let timelinePillEl = null;
+  let activeTimelineModalEl = null;
+
+  function saveDiscoveredLeadsMap() {
+    safeStorageSetJson(TIMELINE_LEADS_STORAGE_KEY, discoveredLeadsMap);
+  }
+
+  function saveDeployedMonitorsMap() {
+    safeStorageSetJson(TIMELINE_MONITORS_STORAGE_KEY, deployedMonitorsMap);
+  }
+
+  function saveUserMispEventsMap() {
+    safeStorageSetJson(MISP_USER_EVENTS_STORAGE_KEY, userMispEventsMap);
+  }
+
   function getUnlockedStages(caseId) {
     const id = caseId || activeCaseId;
     const list = unlockedStagesMap[id];
@@ -312,21 +367,71 @@
     return getUnlockedStages(caseId).indexOf(stageId) !== -1;
   }
 
+  function getTimelineState(caseObj) {
+    const c = caseObj || getActiveCase();
+    if (!c || !c.timeline || !Array.isArray(c.timeline.phases) || c.timeline.phases.length === 0) {
+      return null;
+    }
+    const phases = c.timeline.phases;
+    const unlockedRaw = getUnlockedStages(c.caseId);
+    const unlockedSet = new Set([phases[0].id].concat(unlockedRaw));
+
+    let currentIdx = 0;
+    for (let i = 0; i < phases.length; i += 1) {
+      if (unlockedSet.has(phases[i].id)) {
+        currentIdx = i;
+      }
+    }
+
+    const currentPhase = phases[currentIdx];
+    const nextPhase = phases[currentIdx + 1] || null;
+    const requiredLeads = Array.isArray(currentPhase.requiredLeads) ? currentPhase.requiredLeads : [];
+    const caseFound = Array.isArray(discoveredLeadsMap[c.caseId]) ? discoveredLeadsMap[c.caseId] : [];
+    const foundSet = new Set(caseFound);
+    const foundLeadIds = requiredLeads.filter((l) => foundSet.has(l.id)).map((l) => l.id);
+    const deployedForCase =
+      deployedMonitorsMap[c.caseId] && typeof deployedMonitorsMap[c.caseId] === 'object'
+        ? deployedMonitorsMap[c.caseId]
+        : {};
+
+    return {
+      caseId: c.caseId,
+      phases: phases,
+      unlockedPhaseIds: Array.from(unlockedSet),
+      currentPhaseIndex: currentIdx,
+      currentPhase: currentPhase,
+      nextPhase: nextPhase,
+      foundLeadIds: foundLeadIds,
+      foundCount: foundLeadIds.length,
+      requiredCount: requiredLeads.length,
+      allLeadsFound: foundLeadIds.length >= requiredLeads.length,
+      deployedMonitors: Object.assign({}, deployedForCase)
+    };
+  }
+
   function getActiveCaseLogs(caseObj) {
     const c = caseObj || getActiveCase();
     if (!c) return [];
     const baseLogs = Array.isArray(c.logs) ? c.logs.slice() : [];
     const unlocked = getUnlockedStages(c.caseId);
-    if (!Array.isArray(c.stages) || unlocked.length === 0) {
-      return baseLogs;
+    if (Array.isArray(c.stages) && unlocked.length > 0) {
+      c.stages.forEach((st) => {
+        if (unlocked.indexOf(st.id) !== -1 && Array.isArray(st.logs)) {
+          st.logs.forEach((l) => {
+            baseLogs.push(Object.assign({}, l, { isNewStage: true, stageId: st.id }));
+          });
+        }
+      });
     }
-    c.stages.forEach((st) => {
-      if (unlocked.indexOf(st.id) !== -1 && Array.isArray(st.logs)) {
-        st.logs.forEach((l) => {
-          baseLogs.push(Object.assign({}, l, { isNewStage: true, stageId: st.id }));
-        });
-      }
-    });
+    if (c.timeline && Array.isArray(c.timeline.phases) && unlocked.length > 0) {
+      c.timeline.phases.forEach((ph, idx) => {
+        if (idx > 0 && unlocked.indexOf(ph.id) !== -1 && Array.isArray(ph.extraLogs)) {
+          ph.extraLogs.forEach((l) => {
+            baseLogs.push(Object.assign({}, l, { isNewStage: true, stageId: ph.id }));
+          });
+        }
+      });
+    }
     return baseLogs;
   }
 
@@ -335,18 +440,378 @@
     if (!c) return [];
     const baseEmails = Array.isArray(c.emails) ? c.emails.slice() : [];
     const unlocked = getUnlockedStages(c.caseId);
-    if (!Array.isArray(c.stages) || unlocked.length === 0) {
-      return baseEmails;
-    }
     const injected = [];
-    c.stages.forEach((st) => {
-      if (unlocked.indexOf(st.id) !== -1 && Array.isArray(st.emails)) {
-        st.emails.forEach((em) => {
-          injected.push(Object.assign({}, em, { isNewStage: true, stageId: st.id }));
-        });
+    if (Array.isArray(c.stages) && unlocked.length > 0) {
+      c.stages.forEach((st) => {
+        if (unlocked.indexOf(st.id) !== -1 && Array.isArray(st.emails)) {
+          st.emails.forEach((em) => {
+            injected.push(Object.assign({}, em, { isNewStage: true, stageId: st.id }));
+          });
+        }
+      });
+    }
+    if (c.timeline && Array.isArray(c.timeline.phases) && unlocked.length > 0) {
+      c.timeline.phases.forEach((ph, idx) => {
+        if (idx > 0 && unlocked.indexOf(ph.id) !== -1 && Array.isArray(ph.extraEmails)) {
+          ph.extraEmails.forEach((em) => {
+            injected.push(Object.assign({}, em, { isNewStage: true, stageId: ph.id }));
+          });
+        }
+      });
+    }
+    return injected.concat(baseEmails);
+  }
+
+  function mergeOsintObjects(baseOsint, extraOsint) {
+    const out = Object.assign({}, baseOsint || {});
+    if (!extraOsint || typeof extraOsint !== 'object') return out;
+    const mapKeys = ['virustotal', 'whois', 'shodan', 'shodanAliases', 'geoip', 'sandbox', 'httpHeaders', 'binaryStrings', 'dns', 'strings'];
+    const arrKeys = ['passiveDns', 'tlsFavicon', 'codepaste', 'forum', 'darkwebMonitor'];
+
+    mapKeys.forEach((k) => {
+      if (extraOsint[k] && typeof extraOsint[k] === 'object') {
+        out[k] = Object.assign({}, out[k] || {}, extraOsint[k]);
       }
     });
-    return injected.concat(baseEmails);
+    arrKeys.forEach((k) => {
+      if (Array.isArray(extraOsint[k])) {
+        const prev = Array.isArray(out[k]) ? out[k] : [];
+        out[k] = prev.concat(extraOsint[k]);
+      } else if (extraOsint[k] && typeof extraOsint[k] === 'object') {
+        out[k] = Object.assign({}, out[k] || {}, extraOsint[k]);
+      }
+    });
+    return out;
+  }
+
+  function getActiveCaseOsint(caseObj) {
+    const c = caseObj || getActiveCase();
+    if (!c || !c.osint) return null;
+    if (!c.timeline || !Array.isArray(c.timeline.phases)) {
+      return c.osint;
+    }
+    const unlocked = getUnlockedStages(c.caseId);
+    let merged = mergeOsintObjects(c.osint, null);
+    c.timeline.phases.forEach((ph, idx) => {
+      if (idx > 0 && unlocked.indexOf(ph.id) !== -1 && ph.extraOsint) {
+        merged = mergeOsintObjects(merged, ph.extraOsint);
+      }
+    });
+    return merged;
+  }
+
+  function getActiveCaseMispEvents(caseObj) {
+    const c = caseObj || getActiveCase();
+    if (!c) return [];
+    const baseFeed = Array.isArray(c.mispFeed) ? c.mispFeed.slice() : [];
+    const unlocked = getUnlockedStages(c.caseId);
+    const unlockedEvents = [];
+    if (c.timeline && Array.isArray(c.timeline.phases) && unlocked.length > 0) {
+      c.timeline.phases.forEach((ph, idx) => {
+        if (idx > 0 && unlocked.indexOf(ph.id) !== -1 && Array.isArray(ph.extraMispEvents)) {
+          ph.extraMispEvents.forEach((ev) => {
+            unlockedEvents.push(Object.assign({}, ev, { isNewPhase: true, phaseLabel: ph.label }));
+          });
+        }
+      });
+    }
+    const userEvents = Array.isArray(userMispEventsMap[c.caseId]) ? userMispEventsMap[c.caseId] : [];
+    return userEvents.concat(unlockedEvents, baseFeed);
+  }
+
+  function publishUserMispEvent(caseId, eventObj) {
+    const id = caseId || activeCaseId;
+    if (!id || !eventObj) return null;
+    const list = Array.isArray(userMispEventsMap[id]) ? userMispEventsMap[id].slice() : [];
+    const entry = Object.assign(
+      {
+        id: 'MISP-LOCAL-' + String(Date.now()).slice(-5),
+        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
+        author: 'Analyst (You) · Meridian CTI',
+        isUserPublished: true
+      },
+      eventObj
+    );
+    list.unshift(entry);
+    userMispEventsMap[id] = list;
+    saveUserMispEventsMap();
+    bus.emit('misp:updated', { caseId: id, event: entry });
+    return entry;
+  }
+
+  function syncTimelinePill() {
+    if (!timelinePillEl) return;
+    const ts = getTimelineState();
+    if (!ts) {
+      timelinePillEl.hidden = true;
+      timelinePillEl.classList.remove('is-ready', 'is-final');
+      return;
+    }
+    timelinePillEl.hidden = false;
+    const cur = ts.currentPhase;
+    if (!ts.nextPhase) {
+      timelinePillEl.classList.remove('is-ready');
+      timelinePillEl.classList.add('is-final');
+      timelinePillEl.innerHTML =
+        '<span class="tl-pill-dot" aria-hidden="true"></span>' +
+        '<span>' + escapeHtml(cur.label) + ' · Final Phase</span>';
+      timelinePillEl.title = 'Timeline Progression (' + cur.label + ' — ' + (cur.date || '') + '). Click to inspect deployed monitors.';
+      return;
+    }
+
+    timelinePillEl.classList.remove('is-final');
+    timelinePillEl.classList.toggle('is-ready', ts.allLeadsFound);
+    if (ts.allLeadsFound) {
+      timelinePillEl.innerHTML =
+        '<span class="tl-pill-dot" aria-hidden="true"></span>' +
+        '<span>' + escapeHtml(cur.label) + ' · Ready (' + ts.foundCount + '/' + ts.requiredCount + ') &#9656;</span>';
+      timelinePillEl.title = 'All ' + cur.label + ' leads uncovered — click to deploy monitor & advance timeline';
+    } else {
+      timelinePillEl.innerHTML =
+        '<span class="tl-pill-dot" aria-hidden="true"></span>' +
+        '<span>' + escapeHtml(cur.label) + ' · Leads ' + ts.foundCount + '/' + ts.requiredCount + '</span>';
+      timelinePillEl.title = cur.label + ' (' + (cur.date || '') + ') — Click to open Timeline & Live Monitor panel';
+    }
+  }
+
+  function closeTimelineModal() {
+    if (activeTimelineModalEl) {
+      activeTimelineModalEl.remove();
+      activeTimelineModalEl = null;
+    }
+  }
+
+  function attemptAdvanceTimeline(monitorQueryRaw) {
+    const c = getActiveCase();
+    const ts = getTimelineState(c);
+    if (!c || !ts) {
+      return { ok: false, reason: 'none', message: 'Active case does not use Timeline Progression.' };
+    }
+    if (!ts.nextPhase) {
+      return { ok: false, reason: 'final', message: 'You have already reached the final timeline phase (' + ts.currentPhase.label + ').' };
+    }
+
+    // 1. Phase Lead Gating Check (strictly non-spoiler)
+    if (!ts.allLeadsFound) {
+      return {
+        ok: false,
+        reason: 'leads_incomplete',
+        foundCount: ts.foundCount,
+        requiredCount: ts.requiredCount,
+        message:
+          "You haven't uncovered all available leads in this timeframe yet (" +
+          ts.foundCount + '/' + ts.requiredCount +
+          ' found). Keep investigating before advancing.'
+      };
+    }
+
+    // 2. Live Monitor Validation Check
+    const raw = String(monitorQueryRaw || '').trim();
+    if (raw.length < 3) {
+      return {
+        ok: false,
+        reason: 'monitor_empty',
+        message:
+          'Enter a Live Monitor rule or pivot query (YARA rule, TLS/JARM/Favicon hash, Shodan query, C2 indicator, or threat actor handle/tag) before advancing.'
+      };
+    }
+
+    const lower = raw.toLowerCase();
+    const norm = normalizeIndicator(raw);
+    const accepts = Array.isArray(ts.currentPhase.monitorAccepts) ? ts.currentPhase.monitorAccepts : [];
+    const matchedPivot =
+      accepts.length === 0 ||
+      accepts.some((tok) => {
+        const t = String(tok || '').toLowerCase();
+        return t && (lower.includes(t) || (norm && norm.includes(t)));
+      });
+
+    if (!matchedPivot) {
+      return {
+        ok: false,
+        reason: 'monitor_invalid',
+        message:
+          'Monitor query did not match an active attacker pivot from ' +
+          ts.currentPhase.label +
+          '. Include a confirmed indicator, fingerprint, handle, tag, or YARA rule derived from your leads.'
+      };
+    }
+
+    // 3. Persist Deployed Monitor & Unlock Next Phase
+    if (!deployedMonitorsMap[c.caseId] || typeof deployedMonitorsMap[c.caseId] !== 'object') {
+      deployedMonitorsMap[c.caseId] = {};
+    }
+    deployedMonitorsMap[c.caseId][ts.currentPhase.id] = raw;
+    saveDeployedMonitorsMap();
+
+    const currentUnlocked = getUnlockedStages(c.caseId);
+    if (currentUnlocked.indexOf(ts.nextPhase.id) === -1) {
+      currentUnlocked.push(ts.nextPhase.id);
+      unlockedStagesMap[c.caseId] = currentUnlocked;
+      saveStagesMap();
+    }
+
+    syncTimelinePill();
+    bus.emit('timeline:advanced', {
+      caseId: c.caseId,
+      fromPhase: ts.currentPhase,
+      newPhase: ts.nextPhase,
+      monitorQuery: raw
+    });
+    bus.emit('case:stageUnlocked', {
+      caseId: c.caseId,
+      stageId: ts.nextPhase.id,
+      stage: ts.nextPhase,
+      silent: false
+    });
+    bus.emit('misp:updated', { caseId: c.caseId });
+
+    showToast(
+      ts.nextPhase.toastTitle || (c.caseId + ' // ' + ts.nextPhase.label + ' Monitor Hit'),
+      ts.nextPhase.toastBody || ('Live monitor triggered on ' + ts.nextPhase.label + '. New MISP events, OSINT records, and telemetry unlocked.'),
+      'urgent'
+    );
+
+    return { ok: true, newPhase: ts.nextPhase };
+  }
+
+  function openTimelineModal() {
+    closeTimelineModal();
+    const ts = getTimelineState();
+    if (!ts) return;
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'timeline-modal-backdrop';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-label', 'Timeline Progression and Live Monitor');
+
+    function renderModalBody() {
+      const state = getTimelineState();
+      if (!state) {
+        closeTimelineModal();
+        return;
+      }
+      const cur = state.currentPhase;
+      const next = state.nextPhase;
+      const pct = state.requiredCount > 0
+        ? Math.min(100, Math.round((state.foundCount / state.requiredCount) * 100))
+        : 100;
+
+      const stepperHtml = state.phases
+        .map((ph, idx) => {
+          const isUnlocked = state.unlockedPhaseIds.indexOf(ph.id) !== -1;
+          const isCurrent = idx === state.currentPhaseIndex;
+          const cls = isCurrent ? 'is-current' : isUnlocked ? 'is-done' : 'is-locked';
+          return (
+            '<div class="tl-step ' + cls + '">' +
+              '<span class="tl-step-badge">' + escapeHtml(ph.label) + '</span>' +
+              '<span class="tl-step-date">' + escapeHtml(ph.date || '') + '</span>' +
+              '<span class="tl-step-desc">' + escapeHtml(isUnlocked ? (ph.summary || '') : 'Locked — deploy monitor to advance') + '</span>' +
+            '</div>'
+          );
+        })
+        .join('<div class="tl-step-arrow" aria-hidden="true">&rarr;</div>');
+
+      const deployedEntries = Object.entries(state.deployedMonitors || {});
+      const deployedHtml = deployedEntries.length
+        ? '<div class="tl-deployed-box">' +
+            '<div class="tl-section-label">Active Deployed Live Monitor(s)</div>' +
+            deployedEntries
+              .map(
+                ([pid, q]) =>
+                  '<div class="tl-deployed-item">' +
+                    '<span class="tl-deployed-tag">' + escapeHtml(pid.toUpperCase()) + '</span>' +
+                    '<code class="tl-deployed-code">' + escapeHtml(q) + '</code>' +
+                  '</div>'
+              )
+              .join('') +
+          '</div>'
+        : '';
+
+      const actionAreaHtml = next
+        ? '<div class="tl-lead-status ' + (state.allLeadsFound ? 'is-ready' : 'is-pending') + '">' +
+            '<div class="tl-lead-head">' +
+              '<span>' +
+                (state.allLeadsFound
+                  ? 'All ' + escapeHtml(cur.label) + ' leads uncovered — ready to deploy monitor &amp; advance timeline'
+                  : escapeHtml(cur.label) + ' Lead Discovery Progress: ' + state.foundCount + ' / ' + state.requiredCount + ' uncovered') +
+              '</span>' +
+              '<span class="tl-lead-pct">' + pct + '%</span>' +
+            '</div>' +
+            '<div class="tl-lead-bar"><div class="tl-lead-fill" style="width:' + pct + '%"></div></div>' +
+          '</div>' +
+          '<div class="tl-monitor-box">' +
+            '<label class="tl-section-label" for="tl-monitor-input">Live Monitor Deployment (YARA Rule / Shodan / TLS / Handle Pivot)</label>' +
+            '<p class="tl-monitor-hint">' + escapeHtml(cur.monitorPrompt || 'Deploy a YARA rule or infrastructure/handle pivot query based on your verified leads to catch follow-on attacker activity.') + '</p>' +
+            '<textarea id="tl-monitor-input" class="tl-monitor-textarea" spellcheck="false" placeholder="e.g., JARM hash, Favicon mmh3, Telegram handle/tag, C2 indicator, or YARA rule..."></textarea>' +
+          '</div>' +
+          '<div class="tl-feedback" hidden></div>' +
+          '<div class="tl-modal-actions">' +
+            '<button type="button" class="app-btn app-btn-primary tl-advance-btn">' + escapeHtml(cur.advanceButtonLabel || ('Deploy Monitor & Advance to ' + next.label)) + '</button>' +
+            '<button type="button" class="app-btn tl-close-btn">Close</button>' +
+          '</div>'
+        : '<div class="tl-lead-status is-ready">' +
+            '<div class="tl-lead-head"><span>All timeline phases unlocked (' + escapeHtml(cur.label) + ' active). Review new MISP sightings, OSINT records, and telemetry to complete your CTI Assessment.</span></div>' +
+          '</div>' +
+          deployedHtml +
+          '<div class="tl-modal-actions">' +
+            '<button type="button" class="app-btn tl-reset-btn">Reset Timeline to Day 1</button>' +
+            '<button type="button" class="app-btn app-btn-primary tl-close-btn">Close</button>' +
+          '</div>';
+
+      backdrop.innerHTML =
+        '<div class="timeline-modal">' +
+          '<div class="timeline-modal-head">' +
+            '<div>' +
+              '<div class="timeline-modal-title">Timeline Progression &amp; Active Monitoring // ' + escapeHtml(state.caseId) + '</div>' +
+              '<div class="timeline-modal-sub">Current Timeframe: ' + escapeHtml(cur.label + (cur.date ? ' (' + cur.date + ')' : '')) + '</div>' +
+            '</div>' +
+            '<button type="button" class="window-ctrl-btn tl-x-btn" aria-label="Close">&times;</button>' +
+          '</div>' +
+          '<div class="timeline-modal-body">' +
+            '<div class="tl-stepper">' + stepperHtml + '</div>' +
+            actionAreaHtml +
+          '</div>' +
+        '</div>';
+
+      const closeBtns = backdrop.querySelectorAll('.tl-close-btn, .tl-x-btn');
+      closeBtns.forEach((b) => b.addEventListener('click', closeTimelineModal));
+
+      const advBtn = backdrop.querySelector('.tl-advance-btn');
+      const monInput = backdrop.querySelector('#tl-monitor-input');
+      const fbEl = backdrop.querySelector('.tl-feedback');
+
+      if (advBtn) {
+        advBtn.addEventListener('click', () => {
+          const res = attemptAdvanceTimeline(monInput ? monInput.value : '');
+          if (!res.ok) {
+            if (fbEl) {
+              fbEl.hidden = false;
+              fbEl.className = 'tl-feedback is-error';
+              fbEl.textContent = res.message;
+            }
+            return;
+          }
+          renderModalBody();
+        });
+      }
+
+      const resetBtn = backdrop.querySelector('.tl-reset-btn');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          resetCaseStages(state.caseId);
+          renderModalBody();
+        });
+      }
+    }
+
+    backdrop.addEventListener('pointerdown', (e) => {
+      if (e.target === backdrop) closeTimelineModal();
+    });
+
+    document.body.appendChild(backdrop);
+    activeTimelineModalEl = backdrop;
+    renderModalBody();
   }
 
   function unlockCaseStage(caseId, stageId, options) {
@@ -385,11 +850,24 @@
 
   function resetCaseStages(caseId) {
     const id = caseId || activeCaseId;
-    if (!unlockedStagesMap[id] || unlockedStagesMap[id].length === 0) {
-      return false;
+    let changed = false;
+    if (unlockedStagesMap[id] && unlockedStagesMap[id].length > 0) {
+      delete unlockedStagesMap[id];
+      saveStagesMap();
+      changed = true;
     }
-    delete unlockedStagesMap[id];
-    saveStagesMap();
+    if (discoveredLeadsMap[id]) {
+      delete discoveredLeadsMap[id];
+      saveDiscoveredLeadsMap();
+      changed = true;
+    }
+    if (deployedMonitorsMap[id]) {
+      delete deployedMonitorsMap[id];
+      saveDeployedMonitorsMap();
+      changed = true;
+    }
+    if (!changed) return false;
+    syncTimelinePill();
     bus.emit('case:stagesReset', { caseId: id });
     if (id === activeCaseId) {
       wm.reRenderAll();
@@ -399,25 +877,86 @@
 
   function notifyMilestone(source, value) {
     const c = getActiveCase();
-    if (!c || !Array.isArray(c.stages) || c.stages.length === 0) return false;
+    if (!c) return false;
     const rawVal = String(value || '').toLowerCase();
     if (!rawVal) return false;
 
     let unlockedAny = false;
-    c.stages.forEach((stage) => {
-      if (isStageUnlocked(c.caseId, stage.id)) return;
-      const triggers = Array.isArray(stage.triggers) ? stage.triggers : [];
-      const hit = triggers.some((t) => {
-        if (!t || !t.match) return false;
-        const srcOk = !t.source || t.source === '*' || t.source === source;
-        return srcOk && rawVal.indexOf(String(t.match).toLowerCase()) !== -1;
+
+    // 1. Classic Multi-Stage Triggers (case15, case16)
+    if (Array.isArray(c.stages) && c.stages.length > 0) {
+      c.stages.forEach((stage) => {
+        if (isStageUnlocked(c.caseId, stage.id)) return;
+        const triggers = Array.isArray(stage.triggers) ? stage.triggers : [];
+        const hit = triggers.some((t) => {
+          if (!t || !t.match) return false;
+          const srcOk = !t.source || t.source === '*' || t.source === source;
+          return srcOk && rawVal.indexOf(String(t.match).toLowerCase()) !== -1;
+        });
+        if (hit) {
+          if (unlockCaseStage(c.caseId, stage.id)) {
+            unlockedAny = true;
+          }
+        }
       });
-      if (hit) {
-        if (unlockCaseStage(c.caseId, stage.id)) {
-          unlockedAny = true;
+    }
+
+    // 2. Real-World CTI Timeline Phase Lead Tracking (case17, case18)
+    const tsBefore = getTimelineState(c);
+    if (tsBefore && tsBefore.nextPhase && Array.isArray(tsBefore.currentPhase.requiredLeads)) {
+      const wasAllReady = tsBefore.allLeadsFound;
+      const foundList = Array.isArray(discoveredLeadsMap[c.caseId])
+        ? discoveredLeadsMap[c.caseId].slice()
+        : [];
+      const foundSet = new Set(foundList);
+      const normVal = normalizeIndicator(rawVal);
+      let newlyFound = false;
+
+      tsBefore.currentPhase.requiredLeads.forEach((lead) => {
+        if (!lead || !lead.id || foundSet.has(lead.id)) return;
+        const srcs = Array.isArray(lead.sources)
+          ? lead.sources
+          : lead.source
+            ? [lead.source]
+            : ['*'];
+        const srcOk = srcs.indexOf('*') !== -1 || srcs.indexOf(source) !== -1;
+        if (!srcOk) return;
+
+        const matchList = Array.isArray(lead.matches)
+          ? lead.matches
+          : lead.match
+            ? [lead.match]
+            : [];
+        const matched = matchList.some((m) => {
+          const mLow = String(m || '').toLowerCase();
+          return mLow && (rawVal.indexOf(mLow) !== -1 || (normVal && normVal.indexOf(mLow) !== -1));
+        });
+
+        if (matched) {
+          foundSet.add(lead.id);
+          foundList.push(lead.id);
+          newlyFound = true;
+        }
+      });
+
+      if (newlyFound) {
+        discoveredLeadsMap[c.caseId] = foundList;
+        saveDiscoveredLeadsMap();
+        const tsAfter = getTimelineState(c);
+        syncTimelinePill();
+        bus.emit('timeline:leadFound', { caseId: c.caseId, timelineState: tsAfter });
+
+        if (!wasAllReady && tsAfter && tsAfter.allLeadsFound) {
+          bus.emit('timeline:leadsReady', { caseId: c.caseId, timelineState: tsAfter });
+          showToast(
+            tsAfter.currentPhase.label + ' Leads Complete (' + tsAfter.foundCount + '/' + tsAfter.requiredCount + ')',
+            'All ' + tsAfter.currentPhase.label + ' leads uncovered — ready to deploy monitor & advance timeline.',
+            'normal'
+          );
         }
       }
-    });
+    }
+
     return unlockedAny;
   }
 
@@ -486,7 +1025,8 @@
     { key: 'medium', label: 'Medium', matches: ['medium'] },
     { key: 'medium-hard', label: 'Medium-Hard', matches: ['medium-hard'] },
     { key: 'hard', label: 'Hard', matches: ['hard'] },
-    { key: 'absurd', label: 'Absurd', matches: ['absurd'] }
+    { key: 'absurd', label: 'Absurd', matches: ['absurd'] },
+    { key: 'real-world', label: 'Real-World CTI', matches: ['real-world cti', 'real-world'] }
   ];
 
   function resolveDifficultyGroupKey(difficulty) {
@@ -548,15 +1088,27 @@
     }
 
     hidePivotMenu();
+    hideDesktopContextMenu();
+    closeTimelineModal();
+    clearDesktopIconSelection();
     activeCaseId = caseId;
     if (caseSwitcherEl && caseSwitcherEl.value !== caseId) {
       caseSwitcherEl.value = caseId;
     }
 
-    const caseData = getActiveCase();
-    bus.emit('case:changed', { caseId: activeCaseId, caseData: caseData });
+    // Clean workspace & transient state reset on case switch (v1.1)
+    CTIOS.pendingBrowserPivot = null;
+    CTIOS.pendingDecoderInput = null;
+    CTIOS.pendingGraphNode = null;
+    wm.closeAll();
+    appBadges.clear();
+    syncBadges();
+    syncHardcoreUi();
+    syncTimelinePill();
 
-    wm.reRenderAll();
+    const caseData = getActiveCase();
+    bus.emit('hardcore:changed', { enabled: isHardcoreMode(), locked: isHardcoreLocked() });
+    bus.emit('case:changed', { caseId: activeCaseId, caseData: caseData });
     return true;
   }
 
@@ -777,6 +1329,18 @@
         kbd: 'WHOIS',
         run: () => pivotToBrowser('whois', iocValue)
       });
+      actions.push({
+        label: 'Lookup in Passive DNS',
+        kbd: 'PDNS',
+        run: () => pivotToBrowser('passivedns', iocValue)
+      });
+    }
+    if (type === 'ipv4' || type === 'domain' || type === 'sha256') {
+      actions.push({
+        label: 'Pivot TLS / Favicon',
+        kbd: 'TLS',
+        run: () => pivotToBrowser('tlsfavicon', iocValue)
+      });
     }
     if (type === 'ipv4') {
       actions.push({
@@ -799,6 +1363,11 @@
         label: 'Search Threat Forum',
         kbd: 'FORUM',
         run: () => pivotToBrowser('forum', iocValue)
+      });
+      actions.push({
+        label: 'Search Darkweb / Telegram',
+        kbd: 'DW',
+        run: () => pivotToBrowser('darkweb', iocValue)
       });
     }
 
@@ -1611,6 +2180,16 @@
       bus.emit('window:closed', { appId: appId });
     },
 
+    closeAll() {
+      const openIds = Array.from(windows.keys());
+      openIds.forEach((appId) => {
+        this.close(appId);
+      });
+      cascadeIndex = 0;
+      focusedAppId = null;
+      syncDockState();
+    },
+
     minimize(appId) {
       const winState = windows.get(appId);
       if (!winState || winState.minimized) return;
@@ -2405,6 +2984,12 @@
     }
     syncHardcoreUi();
 
+    timelinePillEl = document.getElementById('topbar-timeline-pill');
+    if (timelinePillEl) {
+      timelinePillEl.addEventListener('click', () => openTimelineModal());
+    }
+    syncTimelinePill();
+
     const cmdBtn = document.getElementById('topbar-cmd-palette');
     if (cmdBtn) {
       cmdBtn.addEventListener('click', () => openCommandPalette());
@@ -2421,6 +3006,10 @@
         return;
       }
       if (e.key === 'Escape') {
+        if (activeTimelineModalEl) {
+          closeTimelineModal();
+          return;
+        }
         if (activeCmdPaletteEl) {
           closeCommandPalette();
           return;
@@ -2578,11 +3167,27 @@
         }
       },
       {
-        title: hardcoreMode ? 'Disable Hardcore Mode' : 'Enable Hardcore Mode',
-        sub: 'Toggle TeamChat mentor hints and GeoIP verdict labels',
-        tag: 'MODE',
+        title: isHardcoreLocked()
+          ? 'Hardcore Mode (Locked)'
+          : hardcoreMode
+            ? 'Disable Hardcore Mode'
+            : 'Enable Hardcore Mode',
+        sub: isHardcoreLocked()
+          ? 'Hardcore Mode is locked for Real-World CTI cases'
+          : 'Toggle TeamChat mentor hints and GeoIP verdict labels',
+        tag: isHardcoreLocked() ? 'LOCKED' : 'MODE',
         run: () => toggleHardcoreMode()
       },
+      ...(getTimelineState()
+        ? [
+            {
+              title: 'Open Timeline Progression & Live Monitor',
+              sub: 'Check phase lead progress, deploy monitor, or advance timeline',
+              tag: 'TIMELINE',
+              run: () => openTimelineModal()
+            }
+          ]
+        : []),
       {
         title: 'Auto-Arrange Desktop Icons',
         sub: 'Reset all desktop icons to the default left-column grid',
@@ -2711,7 +3316,7 @@
      Export Clean Global Namespace
      ------------------------------------------------------------------------ */
   const CTIOS = {
-    version: '1.0.0',
+    version: '1.1.0',
     constants: {
       TOP_BAR_HEIGHT: TOP_BAR_HEIGHT,
       DOCK_CLEARANCE: DOCK_CLEARANCE
@@ -2745,13 +3350,21 @@
     linkifyIocsHtml: linkifyIocsHtml,
     bindIocPivotDelegation: bindIocPivotDelegation,
     isHardcoreMode: isHardcoreMode,
+    isHardcoreLocked: isHardcoreLocked,
     setHardcoreMode: setHardcoreMode,
     toggleHardcoreMode: toggleHardcoreMode,
     showToast: showToast,
     getUnlockedStages: getUnlockedStages,
     isStageUnlocked: isStageUnlocked,
+    getTimelineState: getTimelineState,
+    openTimelineModal: openTimelineModal,
+    closeTimelineModal: closeTimelineModal,
+    attemptAdvanceTimeline: attemptAdvanceTimeline,
     getActiveCaseLogs: getActiveCaseLogs,
     getActiveCaseEmails: getActiveCaseEmails,
+    getActiveCaseOsint: getActiveCaseOsint,
+    getActiveCaseMispEvents: getActiveCaseMispEvents,
+    publishUserMispEvent: publishUserMispEvent,
     unlockCaseStage: unlockCaseStage,
     resetCaseStages: resetCaseStages,
     notifyMilestone: notifyMilestone,

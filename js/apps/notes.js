@@ -11,10 +11,43 @@
   if (!CTIOS) return;
 
   const escapeHtml = CTIOS.escapeHtml;
+  const copyText = CTIOS.copyText;
   const safeStorageGet = CTIOS.safeStorageGet;
   const safeStorageSet = CTIOS.safeStorageSet;
   const safeStorageGetJson = CTIOS.safeStorageGetJson;
   const safeStorageSetJson = CTIOS.safeStorageSetJson;
+
+  const CTI_VERDICT_OPTIONS = [
+    'True Positive',
+    'Benign False Positive',
+    'Inconclusive'
+  ];
+
+  const CTI_CONFIDENCE_OPTIONS = [
+    'Low',
+    'Moderate',
+    'High'
+  ];
+
+  function buildBlufClipboardText(draft, caseData) {
+    const lines = [
+      '=== BLUF EXECUTIVE INTELLIGENCE REPORT ===',
+      'Case: ' + caseData.caseId + ' — ' + caseData.title,
+      'TLP Classification: ' + (draft.tlp || 'Unspecified'),
+      'Verdict: ' + (draft.ctiVerdict || 'Unspecified'),
+      'Analytic Confidence: ' + (draft.ctiConfidence || 'Unspecified'),
+      '',
+      '--- Diamond Model Summary ---',
+      'Adversary: ' + ((draft.diamondAdversary || '').trim() || 'N/A'),
+      'Capability: ' + ((draft.diamondCapability || '').trim() || 'N/A'),
+      'Infrastructure: ' + ((draft.diamondInfrastructure || '').trim() || 'N/A'),
+      'Victim: ' + ((draft.diamondVictim || '').trim() || 'N/A'),
+      '',
+      '--- Bottom Line Up Front (BLUF) ---',
+      (draft.blufReport || '').trim() || '(No executive summary entered)'
+    ];
+    return lines.join('\n');
+  }
 
   function scratchpadKey(caseId) {
     return 'sentinel_os_' + String(caseId).toLowerCase().replace(/[^a-z0-9]/g, '_') + '_scratchpad';
@@ -585,7 +618,14 @@
       mitreSelected: [],
       tlp: '',
       detectionFormat: 'sigma',
-      detectionRule: ''
+      detectionRule: '',
+      ctiVerdict: '',
+      ctiConfidence: '',
+      diamondAdversary: '',
+      diamondCapability: '',
+      diamondInfrastructure: '',
+      diamondVictim: '',
+      blufReport: ''
     };
     (caseData.evaluation.fields || []).forEach((f) => {
       draft[f.key] = '';
@@ -680,6 +720,60 @@
         status: 'miss',
         detail: 'Missing. Select an appropriate Traffic Light Protocol classification before distributing the briefing.'
       });
+    }
+
+    // Optional CTI Assessment Evaluation (when explicitly configured with expected answers;
+    // BLUF Executive Report is intentionally never auto-graded)
+    if (evalKey.ctiAssessment && typeof evalKey.ctiAssessment === 'object') {
+      const ctiCfg = evalKey.ctiAssessment;
+      if (ctiCfg.expectedVerdict) {
+        if (draft.ctiVerdict === ctiCfg.expectedVerdict) {
+          items.push({
+            label: 'CTI Assessment Verdict',
+            status: 'pass',
+            detail: 'Accurate. ' + ctiCfg.expectedVerdict + ' aligns with the corroborated telemetry.'
+          });
+        } else if (draft.ctiVerdict) {
+          items.push({
+            label: 'CTI Assessment Verdict',
+            status: 'miss',
+            detail:
+              'Selected "' + draft.ctiVerdict + '". Re-evaluate the corroborating evidence before finalizing the incident verdict.'
+          });
+        } else {
+          items.push({
+            label: 'CTI Assessment Verdict',
+            status: 'miss',
+            detail: 'Missing. Select an analytic verdict (True Positive, Benign False Positive, or Inconclusive).'
+          });
+        }
+      }
+
+      if (ctiCfg.expectedConfidence) {
+        const allowedConf = Array.isArray(ctiCfg.expectedConfidence)
+          ? ctiCfg.expectedConfidence
+          : [ctiCfg.expectedConfidence];
+        if (allowedConf.includes(draft.ctiConfidence)) {
+          items.push({
+            label: 'Analytic Confidence Level',
+            status: 'pass',
+            detail: 'Well-calibrated (' + draft.ctiConfidence + ') given the quality and corroboration of available evidence.'
+          });
+        } else if (draft.ctiConfidence) {
+          items.push({
+            label: 'Analytic Confidence Level',
+            status: 'warn',
+            detail:
+              'Selected "' + draft.ctiConfidence + '". Reassess whether independent sources fully corroborate this attribution/verdict.'
+          });
+        } else {
+          items.push({
+            label: 'Analytic Confidence Level',
+            status: 'miss',
+            detail: 'Missing. Assign a confidence level (Low, Moderate, or High) to your intelligence assessment.'
+          });
+        }
+      }
     }
 
     // Detection Engineering (Sigma / YARA) Evaluation (when defined on scenario)
@@ -788,6 +882,32 @@
       );
     }
 
+    const ctiSection = [];
+    if (caseData.evaluation.ctiAssessment) {
+      ctiSection.push(
+        '',
+        '## CTI Assessment & Diamond Model Summary',
+        '',
+        '- **Verdict:** ' + (d.ctiVerdict || 'Unspecified'),
+        '- **Analytic Confidence:** ' + (d.ctiConfidence || 'Unspecified'),
+        '',
+        '| Diamond Model Vertex | Assessment |',
+        '| --- | --- |',
+        '| Adversary | ' + ((d.diamondAdversary || '').trim() || 'N/A') + ' |',
+        '| Capability | ' + ((d.diamondCapability || '').trim() || 'N/A') + ' |',
+        '| Infrastructure | ' + ((d.diamondInfrastructure || '').trim() || 'N/A') + ' |',
+        '| Victim | ' + ((d.diamondVictim || '').trim() || 'N/A') + ' |'
+      );
+      if (d.blufReport && d.blufReport.trim()) {
+        ctiSection.push(
+          '',
+          '## BLUF Executive Report',
+          '',
+          d.blufReport.trim()
+        );
+      }
+    }
+
     return [
       '# CTI Incident Briefing — ' + caseData.caseId,
       '',
@@ -797,6 +917,7 @@
       '- **Submitted:** ' + review.submittedAt,
       '- **Affected Asset:** `' + (caseData.affectedAsset || 'N/A') + '`',
       '- **Peer Review Score:** ' + review.passedCount + ' / ' + review.totalCount + ' criteria verified',
+      ...ctiSection,
       '',
       '## Confirmed Indicators of Compromise (Defanged)',
       '',
@@ -1156,6 +1277,78 @@
         )
         .join('');
 
+    const ctiCfg = evalKey.ctiAssessment || null;
+    const ctiEnabled = Boolean(ctiCfg && (ctiCfg === true || ctiCfg.enabled !== false));
+    const ctiAssessmentHtml = ctiEnabled
+      ? '<div class="cti-assessment-section">' +
+          '<div class="cti-assessment-header">' +
+            '<div>' +
+              '<div class="cti-assessment-title">CTI Assessment &amp; Diamond Model</div>' +
+              '<p class="cti-assessment-desc">Structured analytic judgment, Diamond Model summary, and executive Bottom Line Up Front (BLUF) briefing.</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="cti-assessment-row">' +
+            '<div class="report-field">' +
+              '<label class="report-label" for="rpt-cti-verdict">Verdict<span class="report-label-hint">Analytic determination</span></label>' +
+              '<select id="rpt-cti-verdict" class="app-select">' +
+                '<option value="">Select incident verdict...</option>' +
+                CTI_VERDICT_OPTIONS.map(
+                  (v) =>
+                    '<option value="' + escapeHtml(v) + '"' +
+                    (sessionState.draft.ctiVerdict === v ? ' selected' : '') +
+                    '>' + escapeHtml(v) + '</option>'
+                ).join('') +
+              '</select>' +
+            '</div>' +
+            '<div class="report-field">' +
+              '<label class="report-label" for="rpt-cti-confidence">Confidence Level<span class="report-label-hint">Source corroboration</span></label>' +
+              '<select id="rpt-cti-confidence" class="app-select">' +
+                '<option value="">Select confidence level...</option>' +
+                CTI_CONFIDENCE_OPTIONS.map(
+                  (c) =>
+                    '<option value="' + escapeHtml(c) + '"' +
+                    (sessionState.draft.ctiConfidence === c ? ' selected' : '') +
+                    '>' + escapeHtml(c) + '</option>'
+                ).join('') +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div class="report-field">' +
+            '<span class="report-label">Diamond Model Summary<span class="report-label-hint">4-vertex intrusion model</span></span>' +
+            '<div class="diamond-grid">' +
+              '<div class="diamond-cell">' +
+                '<label class="diamond-label" for="rpt-dm-adversary">Adversary</label>' +
+                '<input id="rpt-dm-adversary" type="text" class="app-input app-input-mono" placeholder="Threat actor / cluster / handle...">' +
+              '</div>' +
+              '<div class="diamond-cell">' +
+                '<label class="diamond-label" for="rpt-dm-capability">Capability</label>' +
+                '<input id="rpt-dm-capability" type="text" class="app-input app-input-mono" placeholder="Malware, exploit, TTPs...">' +
+              '</div>' +
+              '<div class="diamond-cell">' +
+                '<label class="diamond-label" for="rpt-dm-infrastructure">Infrastructure</label>' +
+                '<input id="rpt-dm-infrastructure" type="text" class="app-input app-input-mono" placeholder="C2 IPs, domains, relays...">' +
+              '</div>' +
+              '<div class="diamond-cell">' +
+                '<label class="diamond-label" for="rpt-dm-victim">Victim</label>' +
+                '<input id="rpt-dm-victim" type="text" class="app-input app-input-mono" placeholder="Targeted org, asset, user...">' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="report-field">' +
+            '<div class="bluf-header-row">' +
+              '<label class="report-label" for="rpt-bluf" style="margin:0">BLUF Executive Report<span class="report-label-hint">Not auto-graded · Copy for external review</span></label>' +
+              '<button type="button" class="app-btn app-btn-xs bluf-copy-btn">Copy BLUF Report</button>' +
+            '</div>' +
+            '<textarea id="rpt-bluf" class="bluf-textarea" spellcheck="true" placeholder="' +
+              escapeHtml(
+                (ctiCfg && ctiCfg.blufPlaceholder) ||
+                'Bottom Line Up Front: Summarize what happened, attribution & confidence rationale, operational impact, and priority containment/hunting actions...'
+              ) +
+            '"></textarea>' +
+          '</div>' +
+        '</div>'
+      : '';
+
     const detChallenge = evalKey.detectionChallenge || null;
     const detectionHtml = detChallenge
       ? '<div class="detection-section">' +
@@ -1212,6 +1405,7 @@
                 '<label class="report-label" for="rpt-tlp">TLP Classification<span class="report-label-hint">Handling restriction</span></label>' +
                 '<select id="rpt-tlp" class="app-select">' + tlpOptionsHtml + '</select>' +
               '</div>' +
+              ctiAssessmentHtml +
               detectionHtml +
               '<div class="report-actions">' +
                 '<button type="submit" class="app-btn app-btn-submit report-submit-btn">Submit Report to Lead Analyst</button>' +
@@ -1234,6 +1428,14 @@
     const textInputs = container.querySelectorAll('.report-text-input');
     const tlpSelect = container.querySelector('#rpt-tlp');
     const mitreCheckboxes = container.querySelectorAll('input[name="mitre"]');
+    const ctiVerdictSelect = container.querySelector('#rpt-cti-verdict');
+    const ctiConfidenceSelect = container.querySelector('#rpt-cti-confidence');
+    const dmAdversaryInput = container.querySelector('#rpt-dm-adversary');
+    const dmCapabilityInput = container.querySelector('#rpt-dm-capability');
+    const dmInfrastructureInput = container.querySelector('#rpt-dm-infrastructure');
+    const dmVictimInput = container.querySelector('#rpt-dm-victim');
+    const blufTextarea = container.querySelector('#rpt-bluf');
+    const blufCopyBtn = container.querySelector('.bluf-copy-btn');
     const detFormatSelect = container.querySelector('#rpt-det-format');
     const detRuleTextarea = container.querySelector('#rpt-det-rule');
     const detTemplateBtn = container.querySelector('.det-template-btn');
@@ -1248,6 +1450,11 @@
       const k = input.dataset.fieldKey;
       input.value = sessionState.draft[k] || '';
     });
+    if (dmAdversaryInput) dmAdversaryInput.value = sessionState.draft.diamondAdversary || '';
+    if (dmCapabilityInput) dmCapabilityInput.value = sessionState.draft.diamondCapability || '';
+    if (dmInfrastructureInput) dmInfrastructureInput.value = sessionState.draft.diamondInfrastructure || '';
+    if (dmVictimInput) dmVictimInput.value = sessionState.draft.diamondVictim || '';
+    if (blufTextarea) blufTextarea.value = sessionState.draft.blufReport || '';
     if (detRuleTextarea) {
       detRuleTextarea.value = sessionState.draft.detectionRule || '';
     }
@@ -1339,10 +1546,20 @@
           .map((cb) => cb.value),
         tlp: tlpSelect.value,
         detectionFormat: detFormatSelect ? detFormatSelect.value : 'sigma',
-        detectionRule: detRuleTextarea ? detRuleTextarea.value : ''
+        detectionRule: detRuleTextarea ? detRuleTextarea.value : '',
+        ctiVerdict: ctiVerdictSelect ? ctiVerdictSelect.value : '',
+        ctiConfidence: ctiConfidenceSelect ? ctiConfidenceSelect.value : '',
+        diamondAdversary: dmAdversaryInput ? dmAdversaryInput.value : '',
+        diamondCapability: dmCapabilityInput ? dmCapabilityInput.value : '',
+        diamondInfrastructure: dmInfrastructureInput ? dmInfrastructureInput.value : '',
+        diamondVictim: dmVictimInput ? dmVictimInput.value : '',
+        blufReport: blufTextarea ? blufTextarea.value : ''
       };
       textInputs.forEach((input) => {
         nextDraft[input.dataset.fieldKey] = input.value;
+        if (CTIOS.notifyMilestone && input.value && input.value.trim().length >= 3) {
+          CTIOS.notifyMilestone('notes', input.value.trim());
+        }
       });
       sessionState.draft = nextDraft;
       safeStorageSetJson(reportDraftKey(caseData.caseId), sessionState.draft);
@@ -1423,6 +1640,18 @@
     });
     tlpSelect.addEventListener('change', syncDraftFromDom);
     mitreCheckboxes.forEach((cb) => cb.addEventListener('change', syncDraftFromDom));
+
+    if (ctiVerdictSelect) ctiVerdictSelect.addEventListener('change', syncDraftFromDom);
+    if (ctiConfidenceSelect) ctiConfidenceSelect.addEventListener('change', syncDraftFromDom);
+    [dmAdversaryInput, dmCapabilityInput, dmInfrastructureInput, dmVictimInput, blufTextarea].forEach((el) => {
+      if (el) el.addEventListener('input', syncDraftFromDom);
+    });
+    if (blufCopyBtn) {
+      blufCopyBtn.addEventListener('click', () => {
+        syncDraftFromDom();
+        copyText(buildBlufClipboardText(sessionState.draft, caseData), blufCopyBtn);
+      });
+    }
 
     if (detFormatSelect) {
       detFormatSelect.addEventListener('change', syncDraftFromDom);

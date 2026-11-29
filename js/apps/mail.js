@@ -23,9 +23,15 @@
 
   if (CTIOS.bus) {
     CTIOS.bus.on('case:stageUnlocked', (ev) => {
-      if (!ev || !ev.stage || !Array.isArray(ev.stage.emails) || ev.stage.emails.length === 0) return;
+      if (!ev || !ev.stage) return;
+      const added = Array.isArray(ev.stage.emails)
+        ? ev.stage.emails
+        : Array.isArray(ev.stage.extraEmails)
+          ? ev.stage.extraEmails
+          : [];
+      if (added.length === 0) return;
       if (CTIOS.wm.getFocusedAppId() !== 'mail') {
-        CTIOS.setAppBadge('mail', CTIOS.getAppBadge('mail') + ev.stage.emails.length);
+        CTIOS.setAppBadge('mail', CTIOS.getAppBadge('mail') + added.length);
       }
     });
   }
@@ -134,6 +140,11 @@
         rawToggleBtn.disabled = true;
         readerScrollEl.innerHTML = '<div class="logs-empty">Select a message from the inbox to inspect.</div>';
         return;
+      }
+
+      if (CTIOS.notifyMilestone) {
+        CTIOS.notifyMilestone('mail', mail.id);
+        if (mail.subject) CTIOS.notifyMilestone('mail', mail.subject);
       }
 
       rawToggleBtn.disabled = false;
