@@ -2,7 +2,7 @@
 
 An interactive, browser-based **Cyber Threat Intelligence (CTI) Analyst Workstation** simulator built as a realistic virtual desktop environment. Designed to bridge the gap between theory and real-world SOC/CTI triage without gamified distractions.
 
-**[Live Demo](https://YOUR_USERNAME.github.io/sentinel-cti-workstation/)** *(GitHub Pages)*
+**[Live Demo](https://Johny355.github.io/sentinel-cti-workstation/)** *(GitHub Pages)*
 
 ![SENTINEL OS Workstation Preview](assets/screenshot.png)
 
