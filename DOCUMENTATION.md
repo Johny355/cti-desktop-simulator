@@ -1,16 +1,19 @@
 # SENTINEL OS // Technical & Analyst Documentation
 
-Complete operational handbook, architecture reference, and scenario authoring guide for **SENTINEL // CTI Analyst Workstation** (`v1.0.0`).
+Complete operational handbook, architecture reference, and scenario authoring guide for **SENTINEL // CTI Analyst Workstation** (`v1.1.0` — Technical CTI & OSINT Edition).
 
 ---
 
 ## Table of Contents
 
 1. [Analyst Tool Guide](#1-analyst-tool-guide)
-   - [Desktop Environment & Keyboard Shortcuts](#desktop-environment--keyboard-shortcuts)
+   - [Desktop Environment, Case Switching & Keyboard Shortcuts](#desktop-environment-case-switching--keyboard-shortcuts)
    - [Click-to-Pivot & Automatic IOC Highlighting](#click-to-pivot--automatic-ioc-highlighting)
-   - [Hardcore Mode & Multi-Stage Dynamic Escalation](#hardcore-mode--multi-stage-dynamic-escalation)
+   - [Hardcore Mode, Locked Hardcore & Multi-Stage / Timeline Progression](#hardcore-mode-locked-hardcore--multi-stage--timeline-progression)
    - [Application Reference](#application-reference)
+   - [OSINT Browser (11 Tabs), Anti-Spoiler GeoIP & Static Decompiler](#osint-browser-11-tabs-anti-spoiler-geoip--static-decompiler)
+   - [MISP / Team Intelligence Feed](#misp--team-intelligence-feed)
+   - [CTI Executive Assessment (Verdict, Confidence, Diamond Model & BLUF)](#cti-executive-assessment-verdict-confidence-diamond-model--bluf)
    - [Terminal Command Reference](#terminal-command-reference)
    - [Decoder (CyberChef Lite) Operations](#decoder-cyberchef-lite-operations)
    - [Detection Engineering (Sigma & YARA Validator)](#detection-engineering-sigma--yara-validator)
@@ -29,53 +32,86 @@ Complete operational handbook, architecture reference, and scenario authoring gu
 
 ## 1. Analyst Tool Guide
 
-### Desktop Environment & Keyboard Shortcuts
+### Desktop Environment, Case Switching & Keyboard Shortcuts
 
 | Interaction / Shortcut | Action |
 | :--- | :--- |
-| **`Ctrl + K`** (or **`Cmd + K`**) | Open / close the **Command Palette** (launch apps, switch cases, toggle Hardcore Mode, snap windows, reset layout, or paste an IOC for instant pivoting). |
+| **`Ctrl + K`** (or **`Cmd + K`**) | Open / close the **Command Palette** (launch apps, switch cases, open the Timeline & Live Monitor modal, toggle Hardcore Mode, snap windows, reset layout, or paste an IOC for instant pivoting). |
 | **Drag on empty desktop wallpaper** | Draw a rubber-band **Marquee Selection** box to highlight intersecting desktop icons (`.desktop-icon.selected`). |
 | **`Ctrl + Click`** (or **`Cmd + Click`**) on icon | Toggle individual desktop icon selection without launching the app. |
 | **Drag desktop icon(s)** | Reposition a single icon or the entire selected icon group; automatically snaps to the `90×96px` desktop grid with collision avoidance and persists across reloads. |
 | **`Enter`** (with desktop icons selected) | Launch all currently selected desktop applications. |
-| **`Escape`** | Dismiss open overlays in priority order: Command Palette → Desktop Context Menu → IOC Pivot Menu → clear desktop icon selection. |
+| **`Escape`** | Dismiss open overlays in priority order: Timeline Modal → Command Palette → Desktop Context Menu → IOC Pivot Menu → clear desktop icon selection. |
 | **Right-click empty desktop** | Open the clamped **Desktop Context Menu**: *Auto-Arrange Icons*, *Reset Window Layout*, *Open Command Palette*, *Toggle Hardcore Mode*, *Minimize All Windows*. |
 | **Window Titlebar Controls** | Snap Left (50%), Snap Right (50%), Minimize, Maximize/Restore, Close, plus drag-to-move and bottom-right resize grip strictly clamped within the workspace. |
+| **Clean Workspace on Case Switch** | Switching cases via `#case-switcher` or `Ctrl + K` closes all currently open windows (`CTIOS.wm.closeAll()`), clears pending pivot payloads and unread badges, and resets transient app states (Decoder inputs/outputs/recipes, OSINT/GeoIP/Sandbox queries & discovered IP pins, LogViewer filters, and Terminal output). |
 
 ### Click-to-Pivot & Automatic IOC Highlighting
 
-`LogViewer` and `Mail Client` automatically detect and style IOCs inline as clickable monospace pills (`.ioc-token`):
+`LogViewer`, `Mail Client`, `OSINT Browser`, `Darkweb / TG`, and `MISP Feed` automatically detect and highlight IOCs inline as clean, flat monospace tokens (`.ioc-token` with subtle dotted underlines and hover highlights):
 * **IPv4 addresses** (`.ioc-type-ipv4`)
 * **Domains** (`.ioc-type-domain`)
 * **SHA-256 hashes & long hex blobs** (`.ioc-type-sha256`, `.ioc-type-hexblob`)
 * **API keys & suspicious Windows paths** (`C:\Users\Public\...`, `C:\ProgramData\...`, `C:\Windows\Temp\...` — `.ioc-type-apikey`, `.ioc-type-winpath`)
 
-Left-clicking or right-clicking any `.ioc-token` opens the **Click-to-Pivot** menu with context-aware actions: *Copy Indicator*, *Lookup in VirusTotal*, *Lookup in WHOIS / RDAP*, *Lookup in Shodan*, *Plot on GeoIP Map*, *Analyze in Malware Sandbox*, *Send to Decoder*, *Pin to Intel Graph*, and *Append to Scratchpad*.
+Left-clicking or right-clicking any `.ioc-token` opens the **Click-to-Pivot** menu with context-aware actions: *Copy to Clipboard*, *Lookup in VirusTotal*, *Analyze in Sandbox*, *Lookup in WHOIS / RDAP*, *Lookup in Passive DNS*, *Pivot TLS / Favicon*, *Plot on GeoIP Map*, *Search Code / Paste*, *Search Threat Forum*, *Search Darkweb / Telegram*, *Send to Decoder*, *Pin to Intel Graph*, and *Add to Scratchpad*.
 
-### Hardcore Mode & Multi-Stage Dynamic Escalation
+### Hardcore Mode, Locked Hardcore & Multi-Stage / Timeline Progression
 
 * **Hardcore Mode (`HC`):** Click `HC` in the top bar (or toggle via Command Palette / Desktop Context Menu). Persisted in `localStorage`. When active:
   * Disables Marek's contextual hint buttons in `TeamChat` (`[HARDCORE MODE — HINTS DISABLED]`).
   * Removes automatic `Malicious` / `Benign` color coding, legend tags, and pre-computed threat context from **GeoIP Map** (all external IPs render in neutral amber so the analyst must verify each IP manually via VT/WHOIS/Shodan/Logs).
   * Stamps approved reports and `#case-switcher` progress badges with `HARDCORE` / `✓ [X/X · HC]`.
-* **Multi-Stage Dynamic Incident Engine:** Scenarios with `stages` start in Stage 1. When the analyst triggers a defined milestone (e.g., running `strings` on a key artifact, detonating a hash in Malware Sandbox, or decoding a target config in Decoder), Stage 2+ unlocks automatically:
-  * Displays an urgent bottom-right toast notification.
-  * Appends new `NEW`-badged logs to `LogViewer` (immediately searchable in `LogViewer` and Terminal `grep -E`).
-  * Delivers urgent escalation alerts to `TeamChat` and optional `NEW` emails to `Mail Client`.
-  * Multi-stage cases also expose a compact **Simulate Next Escalation** / **Reset Stages** control in the `TeamChat` header.
+* **Locked Hardcore Mode (`forceHardcore: true`):** `Real-World CTI` scenarios (`INC-2026-17`, `INC-2026-18`) enforce Hardcore Mode automatically. The top-bar `HC` button locks with a padlock icon (`.is-locked`, `disabled`, tooltip: `"Hardcore Mode is locked for Real-World CTI cases"`), and `TeamChat` shows `[REAL-WORLD CTI · HARDCORE LOCKED]`. Switching back to cases `01`–`16` automatically unlocks the toggle and restores the analyst's prior `HC` preference.
+* **Multi-Stage Dynamic Escalation (`stages`):** Scenarios like `INC-2026-15` and `INC-2026-16` unlock Stage 2+ automatically upon triggering defined milestones (`sandbox`, `decoder`, `terminal`, etc.), injecting `NEW`-badged logs, urgent `TeamChat` alerts, optional `NEW` emails, and bottom-right toast notifications, with a **Simulate Next Escalation** / **Reset Stages** header control in `TeamChat`.
+* **Time-Progression, Phase Lead Gating & Live Monitoring (`timeline`):** `Real-World CTI` scenarios progress across multi-week timeframes (e.g., `Day 1` → `Day 14` or `Day 1` → `Day 10`), displayed in the top-bar **`#topbar-timeline-pill`** (and accessible from `TeamChat`, `MISP Feed`, and `Ctrl + K`):
+  * **Automatic Phase Lead Gating:** Each phase defines required leads tracked silently as the analyst investigates in OSINT tabs, Static Decompiler, MISP Feed, Mail, Decoder, Terminal, or CaseNotes. Once all leads for the current phase are uncovered, a non-spoiler toast fires (*"All Day 1 leads uncovered — ready to deploy monitor & advance timeline"*) and the top-bar pill switches to ready state (`Day 1 · Ready (4/4) ▸`).
+  * **Premature Advancement Block:** Clicking **Deploy Monitor & Advance** before uncovering all leads blocks advancement with `"You haven't uncovered all available leads in this timeframe yet (X/Y found). Keep investigating before advancing."` without spoiling missing clues.
+  * **Active Live Monitor Deployment:** Once all leads are found, the analyst enters a valid **Live Monitor** (YARA rule, TLS/JARM/Favicon fingerprint, Shodan/C2 indicator, or threat actor handle/tag derived from current findings) to advance the timeline and dynamically unlock rotated infrastructure, new logs/emails, Darkweb listings, and partner **MISP Feed** events.
 
 ### Application Reference
 
 | App ID | Title | Key Capabilities |
 | :--- | :--- | :--- |
-| `teamchat` | **TeamChat** | `#inc-2026-XX-triage` channel, Lead Analyst (`Marek Novák`) DM, contextual non-spoiler hints, automated peer-review messages on report submission, stage controls. |
-| `mail` | **Mail Client** | Triage inbox, formatted message reader, raw `.eml` / SMTP header view, one-click attachment SHA-256 copy, Click-to-Pivot IOCs. |
-| `logs` | **LogViewer** | Fast text or `.*` Regex filtering, SOC Regex Presets (`IPv4`, `SHA-256`, `Base64`, `PowerShell`, `API Keys`), Event Type filter, Key-Value / Raw JSON Event Inspector, `NEW` stage tags. |
-| `browser` | **OSINT Browser** | 7 independent tabs (**VirusTotal**, **WHOIS / RDAP**, **Shodan**, **GeoIP Map**, **Code / Paste Search**, **Threat Forum**, **Malware Sandbox**) with automatic defang/refang normalization. |
-| `terminal` | **Terminal** | Simulated isolated Linux workstation CLI operating on the active case dataset, with `↑`/`↓` command history. |
-| `decoder` | **Decoder** | Sequential CyberChef Lite recipe builder with live output baking, step reordering, swap output-to-input, and one-click Scratchpad append. |
+| `teamchat` | **TeamChat** | `#inc-2026-XX-triage` channel, Lead Analyst (`Marek Novák`) DM, contextual non-spoiler hints (disabled in Hardcore / Locked Hardcore), automated peer-review messages on report submission, stage & Timeline Monitor controls. |
+| `mail` | **Mail Client** | Triage inbox, formatted message reader, raw `.eml` / SMTP header view, one-click attachment SHA-256 copy, Click-to-Pivot IOCs, dynamic `NEW` stage/phase emails. |
+| `logs` | **LogViewer** | Fast text or `.*` Regex filtering, SOC Regex Presets (`IPv4`, `SHA-256`, `Base64`, `PowerShell`, `API Keys`), Event Type filter, Key-Value / Raw JSON Event Inspector, `NEW` stage/phase tags. |
+| `browser` | **OSINT Browser** | **11 independent tabs** (**VirusTotal**, **WHOIS / RDAP**, **Shodan**, **Passive DNS**, **TLS / Favicon**, **GeoIP Map**, **Code / Paste**, **Threat Forum**, **Darkweb / TG**, **MISP Feed**, **Malware Sandbox**) with automatic defang/refang normalization, anti-spoiler GeoIP tracking, and live timeline OSINT/MISP updates. |
+| `terminal` | **Terminal** | Simulated isolated Linux workstation CLI operating on the active case (including unlocked timeline OSINT/logs), with `↑`/`↓` command history. |
+| `decoder` | **Decoder** | Sequential CyberChef Lite recipe builder with live output baking, step reordering, swap output-to-input, and one-click Scratchpad append; resets cleanly on case switch. |
 | `graph` | **Intel Graph** | Interactive link-analysis canvas (8 entity types, pan/zoom, Connect mode with directional labeled edges, inline inspector, Auto-Layout, Clear, per-case persistence). |
-| `notes` | **CaseNotes & Report** | Per-case `localStorage` Scratchpad, structured CTI Incident Report evaluator, Sigma/YARA rule validator, Markdown (`.md`) and STIX 2.1 (`.json`) exports. |
+| `notes` | **CaseNotes & Report** | Per-case `localStorage` Scratchpad, structured CTI Incident Report evaluator, optional **CTI Assessment & Diamond Model + BLUF Executive Report**, Sigma/YARA rule validator, Markdown (`.md`) and STIX 2.1 (`.json`) exports. |
+
+### OSINT Browser (11 Tabs), Anti-Spoiler GeoIP & Static Decompiler
+
+All 11 tabs keep independent query state inside the active case and wipe cleanly when switching cases:
+
+1. **VirusTotal (`virustotal`):** Detection ratio, vendor results, tags, and metadata (supports realistic `0/90 Clean` verdicts on zero-day or drop-caught assets).
+2. **WHOIS / RDAP (`whois`):** Registrar, dates, registrant org/country, nameservers, GDPR redactions, and stale cached records.
+3. **Shodan (`shodan`):** Open ports, service banners, ASN/ISP, hostnames, and stale scan caches.
+4. **Passive DNS (`passivedns`):** Forward (domain → IP) and reverse (IP → domain) historical DNS resolutions with record type, first/last seen dates, ASN/notes, and one-click `Rev-pDNS` / `GeoIP` / `Shodan` / `VT` pivots.
+5. **TLS / Favicon (`tlsfavicon`):** Infrastructure correlation by TLS certificate SHA-256/SHA-1 fingerprint, JARM hash, Subject/Issuer CN, Favicon MurmurHash3 (`mmh3`), or linked IP/domain, displaying all hosts sharing that stack.
+6. **GeoIP Map (`geoip`) — Anti-Spoiler Design:** Starts completely empty (Meridian HQ pin only, `Plot Discovered IPs (0)` disabled, `Clear Pins` hidden) so unqueried case IPs are never spoiled. IPs are added to the case's discovered set strictly when explicitly searched in GeoIP Map or pivoted via Click-to-Pivot, auto-plotting progressively as you investigate and wiping cleanly on case switch.
+7. **Code / Paste (`codepaste`):** Simulated GitHub commits, public advisories, and Pastebin breach manifests with match highlighting.
+8. **Threat Forum (`forum`):** Underground actor profiles, aliases, forum posts, and linked infrastructure pivots.
+9. **Darkweb / TG (`darkweb`):** Simulated Telegram channels, ransomware leak sites, and stealer-log markets with source filter bar (`All Feeds`, `Telegram Channels`, `Ransomware Leaks`, `Stealer Logs`), compact pipe-separated key-value metadata strips, and support for wildcard `*` browsing.
+10. **MISP Feed (`misp`):** Live colleague & partner CERT intelligence stream (detailed below).
+11. **Malware Sandbox (`sandbox`) & Static Decompiler:** Behavioral detonation telemetry (**Process Tree**, **Network Activity**, **Registry & Persistence**, **Extracted Strings**). When a sample includes `decompiledCode` (single pseudo-C string or multi-function array), a 5th **Static Decompiler** subtab renders a Ghidra-style syntax-highlighted pseudo-C view with line numbers, function selector chips, and a **Copy Pseudo-C** button—critical when a sample triggers sandbox evasion and captures zero runtime network traffic.
+
+### MISP / Team Intelligence Feed
+
+The **MISP Feed** tab in OSINT Browser displays shared threat intelligence events from colleagues and partner CERTs (`caseData.mispFeed` merged with unlocked timeline `extraMispEvents` and analyst-published local events):
+* Displays Event ID, sharp `TLP:*` badges (`TLP:CLEAR`, `TLP:GREEN`, `TLP:AMBER`, `TLP:RED`), `NEW · Day X` / `PUBLISHED BY YOU` indicators, author/partner, timestamps, linkified analyst notes, and responsive overflow-safe IOC attribute tables with flat `Pivot` links.
+* Automatically refreshes live when a timeline advances (`timeline:advanced` / `misp:updated`).
+* **Publish My IOCs to MISP:** Syncs directly with `CaseNotes` (reading the active case's report draft IOCs, MITRE ATT&CK selections, TLP, Verdict/Confidence, BLUF summary, or scratchpad entries from `localStorage`) and publishes a persistent `PUBLISHED BY YOU` MISP event at the top of the feed.
+
+### CTI Executive Assessment (Verdict, Confidence, Diamond Model & BLUF)
+
+When a scenario enables `evaluation.ctiAssessment`, `CaseNotes & Report → Incident Report` renders an additional **CTI Assessment & Diamond Model** block:
+* **Verdict:** `True Positive` / `Benign False Positive` / `Inconclusive` (optionally graded if `expectedVerdict` is configured).
+* **Confidence Level:** `Low` / `Moderate` / `High` (optionally graded if `expectedConfidence` is configured).
+* **Diamond Model Summary:** 4 compact inputs (*Adversary*, *Capability*, *Infrastructure*, *Victim*).
+* **BLUF Executive Report:** Free-text narrative textarea (**intentionally never auto-graded**) with a **Copy BLUF Report** button that copies a cleanly formatted intelligence brief (Case ID, TLP, Verdict, Confidence, Diamond Model Summary, and BLUF narrative) to the clipboard for external review. Also included in exported `.md` briefings.
 
 ### Terminal Command Reference
 
@@ -83,10 +119,10 @@ Left-clicking or right-clicking any `.ioc-token` opens the **Click-to-Pivot** me
 | :--- | :--- |
 | `help` | List available CLI utilities and usage examples. |
 | `ls` | Show active case workspace summary and available inspectable binary/artifact names. |
-| `whois <domain_or_ip>` | Query WHOIS / RDAP registration details from the active case dataset. |
+| `whois <domain_or_ip>` | Query WHOIS / RDAP registration details from the active case (including unlocked timeline OSINT). |
 | `dig <domain> [A\|TXT\|MX\|NS]` | Query simulated DNS resource records for the active case. |
 | `base64 -d <payload>` | Decode Base64 strings (auto-detects UTF-8 vs UTF-16LE PowerShell `-EncodedCommand`). |
-| `grep -E "<regex>" [logs\|mail]` | Search active case SIEM logs (including unlocked Stage 2+ logs) or emails with highlighted matches. |
+| `grep -E "<regex>" [logs\|mail]` | Search active case SIEM logs (including unlocked stage/timeline logs) or emails with highlighted matches. |
 | `strings <artifact_or_sha256>` | Extract ASCII/UTF-8 strings from case binaries or sandbox samples. |
 | `curl -I <url_or_domain>` | Inspect simulated HTTP response headers and server banners via the isolated CTI proxy. |
 | `clear` | Clear terminal output buffer. |
@@ -118,27 +154,29 @@ Scenarios defining `evaluation.detectionChallenge` display a **Detection Enginee
 
 ```text
 cti-os-sim/
-├── index.html                  # Desktop shell, top bar, dock, classic <script defer> imports
-├── README.md                   # Project overview, scenario matrix, quick start
+├── index.html                  # Desktop shell, top bar (+ timeline pill), dock, classic <script defer> imports
+├── README.md                   # Project overview, 18-scenario matrix, quick start
 ├── DOCUMENTATION.md            # Technical & analyst manual (this document)
 ├── assets/
 │   └── screenshot.png          # Workstation preview image
 ├── css/
-│   ├── os.css                  # Core palette, top bar, dock, windows, marquee, context menu, palette
-│   └── apps.css                # Styling for all 8 applications, Leaflet dark overrides, detection panel
+│   ├── os.css                  # Core palette, top bar, locked HC, timeline modal, dock, windows, IOC tokens
+│   └── apps.css                # Styling for all 8 apps, 11 OSINT tabs, Ghidra Decompiler, MISP, CTI Assessment
 └── js/
-    ├── os.js                   # Core OS: Window Manager, Desktop Interactions, Case Manager,
-    │                           # Hardcore Mode, Multi-Stage Engine, IOC Pivot, Command Palette, Bus
+    ├── os.js                   # Core OS: Shared Utilities, Window Manager (closeAll), Desktop Interactions,
+    │                           # Case Manager, Locked Hardcore, Multi-Stage & Timeline Engine, MISP Store,
+    │                           # IOC Pivot Menu, Command Palette, Event Bus
     ├── apps/
     │   ├── registry.js         # Registers all 8 desktop apps (id, icons, default bounds)
-    │   ├── teamchat.js         # TeamChat mentor & escalation alerts
-    │   ├── mail.js             # Mail Client & raw .eml inspector
+    │   ├── teamchat.js         # TeamChat mentor, stage escalation & timeline monitor controls
+    │   ├── mail.js             # Mail Client, raw .eml inspector & lead tracking hooks
     │   ├── logs.js             # LogViewer SIEM/EDR table, Regex engine & Event Inspector
-    │   ├── browser.js          # 7-tab OSINT Browser & Leaflet GeoIP Map
-    │   ├── terminal.js         # Linux analysis CLI
-    │   ├── decoder.js          # CyberChef Lite recipe builder
+    │   ├── browser.js          # 11-tab OSINT Browser (Passive DNS, TLS/Favicon, Anti-Spoiler GeoIP Map,
+    │   │                       # Darkweb/TG, MISP Feed, Malware Sandbox + Ghidra Static Decompiler)
+    │   ├── terminal.js         # Linux analysis CLI (dynamic timeline OSINT aware)
+    │   ├── decoder.js          # CyberChef Lite recipe builder (auto-resets on case switch)
     │   ├── graph.js            # Intel Graph link-analysis workspace
-    │   └── notes.js            # CaseNotes, Report Evaluator, Sigma/YARA Engine, MD & STIX 2.1 Export
+    │   └── notes.js            # CaseNotes, Report Evaluator, CTI Assessment/BLUF, Sigma/YARA, MD & STIX 2.1
     └── data/
         ├── case01.js           # INC-2026-01 (Tutorial) — Finance Desk Spearphishing
         ├── case02.js           # INC-2026-02 (Easy) — BEC & OAuth Phishing
@@ -155,7 +193,9 @@ cti-os-sim/
         ├── case13.js           # INC-2026-13 (Hard) — SQLi, Web Shell & Internal Pivot
         ├── case14.js           # INC-2026-14 (Hard) — Poisoned CI/CD Pipeline & Secret Harvesting
         ├── case15.js           # INC-2026-15 (Absurd) — APT Intrusion & False Flag Operation
-        └── case16.js           # INC-2026-16 (Absurd) — Zero-Day Edge Exploit & Firmware Backdoor
+        ├── case16.js           # INC-2026-16 (Absurd) — Zero-Day Edge Exploit & Firmware Backdoor
+        ├── case17.js           # INC-2026-17 (Real-World CTI) — Infrastructure Shadow & False Flag Attribution
+        └── case18.js           # INC-2026-18 (Real-World CTI) — Telegram Leak Verification & Infostealer Triage
 ```
 
 All scripts use classic `<script defer>` IIFEs attaching cleanly to `window.CTIOS`—compatible with `file://` local execution and static hosting (GitHub Pages) with zero build pipeline.
@@ -164,11 +204,13 @@ All scripts use classic `<script defer>` IIFEs attaching cleanly to `window.CTIO
 
 | Category | Key Properties / Methods |
 | :--- | :--- |
-| **Window Manager** | `CTIOS.wm.open(appId)`, `close(appId)`, `minimize(appId)`, `minimizeAll()`, `restore(appId)`, `toggleMaximize(appId)`, `snapWindow(appId, 'left'\|'right')`, `focus(appId)`, `resetLayout()`, `reRenderAll()` |
+| **Core Shared Utilities** | `CTIOS.version` (`'1.1.0'`), `DEFAULT_TLP_OPTIONS`, `escapeHtml(str)`, `safeStorageGet(key, fb)`, `safeStorageSet(key, val)`, `safeStorageGetJson(key, fb)`, `safeStorageSetJson(key, val)`, `copyText(text, btnEl)`, `normalizeIndicator(raw)` (also aliased on `CTIOS.data.normalizeIndicator`) |
+| **Window Manager** | `CTIOS.wm.open(appId)`, `close(appId)`, `closeAll()`, `minimize(appId)`, `minimizeAll()`, `restore(appId)`, `toggleMaximize(appId)`, `snapWindow(appId, 'left'\|'right')`, `focus(appId)`, `resetLayout()`, `reRenderAll()` |
 | **Case & Progress** | `CTIOS.activeCaseId`, `registerCase(data)`, `getCase(id)`, `getAllCases()`, `getActiveCase()`, `setActiveCase(id)`, `getCaseProgress(id)`, `recordCaseProgress(id, passed, total, isHc)` |
-| **Multi-Stage Engine** | `CTIOS.getUnlockedStages(id)`, `isStageUnlocked(id, stageId)`, `getActiveCaseLogs(caseObj)`, `getActiveCaseEmails(caseObj)`, `unlockCaseStage(id, stageId, opts)`, `resetCaseStages(id)`, `notifyMilestone(source, value)`, `showToast(title, body, variant)` |
-| **Hardcore Mode** | `CTIOS.isHardcoreMode()`, `setHardcoreMode(bool)`, `toggleHardcoreMode()` |
-| **Pivoting & UI Helpers** | `CTIOS.linkifyIocsHtml(text, regex)`, `bindIocPivotDelegation(el)`, `showPivotMenu(x, y, val, type)`, `pivotToBrowser(tab, query)`, `sendToDecoder(val)`, `pinToGraph(label, type)`, `appendToScratchpad(val, type)`, `openCommandPalette()`, `autoArrangeDesktopIcons()`, `attachSplitter(opts)` |
+| **Multi-Stage & Timeline Engine** | `CTIOS.getUnlockedStages(id)`, `isStageUnlocked(id, stageId)`, `getTimelineState(caseObj)`, `openTimelineModal()`, `closeTimelineModal()`, `attemptAdvanceTimeline(monitorQuery)`, `getActiveCaseLogs(caseObj)`, `getActiveCaseEmails(caseObj)`, `getActiveCaseOsint(caseObj)`, `unlockCaseStage(id, stageId, opts)`, `resetCaseStages(id)`, `notifyMilestone(source, value)`, `showToast(title, body, variant)` |
+| **MISP Threat Feed Store** | `CTIOS.getActiveCaseMispEvents(caseObj)`, `publishUserMispEvent(caseId, eventObj)` |
+| **Hardcore Mode** | `CTIOS.isHardcoreMode()`, `isHardcoreLocked(caseObj)`, `setHardcoreMode(bool)`, `toggleHardcoreMode()` |
+| **Pivoting & UI Helpers** | `CTIOS.linkifyIocsHtml(text, regex)`, `bindIocPivotDelegation(el)`, `showPivotMenu(x, y, val, type)`, `hidePivotMenu()`, `pivotToBrowser(tab, query)`, `sendToDecoder(val)`, `pinToGraph(label, type)`, `appendToScratchpad(val, type)`, `openCommandPalette()`, `closeCommandPalette()`, `autoArrangeDesktopIcons()`, `attachSplitter(opts)` |
 | **App Registry & Badges** | `CTIOS.registerApp(def)`, `getApp(id)`, `getAllApps()`, `setAppBadge(id, count)`, `getAppBadge(id)` |
 
 ### Event Bus (`CTIOS.bus`)
@@ -176,28 +218,36 @@ All scripts use classic `<script defer>` IIFEs attaching cleanly to `window.CTIO
 | Event Name | Payload | Emitted When |
 | :--- | :--- | :--- |
 | `os:ready` | `{ apps, activeCaseId }` | Core OS finishes `DOMContentLoaded` initialization. |
-| `case:changed` | `{ caseId, caseData }` | User switches active case via Case Switcher or Command Palette. |
-| `case:stageUnlocked` | `{ caseId, stageId, stage, silent }` | A dynamic multi-stage escalation unlocks. |
-| `case:stagesReset` | `{ caseId }` | Multi-stage progress for a case is reset. |
-| `hardcore:changed` | `{ enabled }` | Hardcore Mode is toggled on or off. |
+| `case:changed` | `{ caseId, caseData }` | User switches active case via Case Switcher or Command Palette (triggers transient app state reset). |
+| `case:stageUnlocked` | `{ caseId, stageId, stage, silent }` | A dynamic multi-stage escalation or timeline phase unlocks. |
+| `case:stagesReset` | `{ caseId }` | Multi-stage / timeline progress, leads, and deployed monitors for a case are reset. |
+| `timeline:leadFound` | `{ caseId, timelineState }` | Analyst uncovers a new required lead for the current timeline phase. |
+| `timeline:leadsReady` | `{ caseId, timelineState }` | All required leads for the current timeline phase have been uncovered. |
+| `timeline:advanced` | `{ caseId, fromPhase, newPhase, monitorQuery }` | Analyst deploys a valid Live Monitor and advances to the next timeline phase. |
+| `misp:updated` | `{ caseId, event? }` | A new MISP event is published by the analyst or unlocked by a timeline phase. |
+| `hardcore:changed` | `{ enabled, locked }` | Hardcore Mode is toggled or locked/unlocked on case switch. |
 | `report:submitted` | `review` object | Analyst submits an Incident Report in `CaseNotes`. |
 | `progress:updated` | `{ caseId, progress }` | Case progress/score is saved to `localStorage`. |
 | `browser:pivot` | `{ tab, query }` | Click-to-Pivot or Command Palette targets an open OSINT Browser tab. |
 | `decoder:input` | `{ value }` | Click-to-Pivot or Command Palette sends a string to Decoder. |
 | `graph:pin` | `{ label, type }` | Click-to-Pivot or Command Palette pins a node to Intel Graph. |
-| `scratchpad:appended` | `{ caseId, fullText }` | An IOC or decoded output is appended to CaseNotes Scratchpad. |
-| `window:opened` / `closed` / `focused` / `maximized` / `unmaximized` / `snapped` | `{ appId, ... }` | Window lifecycle or geometry changes (used by Leaflet GeoIP `invalidateSize()`). |
+| `scratchpad:appended` | `{ caseId, line, fullText }` | An IOC or decoded output is appended to CaseNotes Scratchpad. |
+| `layout:reset` | `{ count }` | Open windows are reset to default cascaded layout. |
+| `window:opened` / `closed` / `minimized` / `restored` / `focused` / `maximized` / `unmaximized` / `snapped` | `{ appId, ... }` | Window lifecycle or geometry changes (used by Leaflet GeoIP `invalidateSize()`). |
 
 ### LocalStorage Persistence Keys
 
 | Storage Key | Scope | Contents |
 | :--- | :--- | :--- |
 | `sentinel_os_case_progress` | Global | Map of `{ [caseId]: { bestScore, totalCount, completed, hardcore, updatedAt } }`. |
-| `sentinel_os_hardcore_mode` | Global | `'1'` when Hardcore Mode is enabled, `'0'` otherwise. |
-| `sentinel_os_unlocked_stages` | Global | Map of `{ [caseId]: [stageId, ...] }` for unlocked dynamic stages. |
+| `sentinel_os_hardcore_mode` | Global | `'1'` when user-toggled Hardcore Mode is enabled, `'0'` otherwise (preserved when entering/leaving locked `Real-World CTI` cases). |
+| `sentinel_os_unlocked_stages` | Global | Map of `{ [caseId]: [stageOrPhaseId, ...] }` for unlocked dynamic stages and timeline phases. |
+| `sentinel_os_timeline_leads` | Global | Map of `{ [caseId]: [leadId, ...] }` tracking discovered Phase Lead Gating clues. |
+| `sentinel_os_timeline_monitors` | Global | Map of `{ [caseId]: { [phaseId]: monitorQuery } }` storing deployed Live Monitor queries/YARA rules. |
+| `sentinel_os_user_misp_events` | Global | Map of `{ [caseId]: [mispEvent, ...] }` storing analyst-published MISP Feed events. |
 | `sentinel_os_desktop_icon_positions` | Global | Map of `{ [appId]: { x, y } }` for custom dragged desktop icon coordinates. |
 | `sentinel_os_<case>_scratchpad` | Per Case | Analyst Scratchpad plain text notes. |
-| `sentinel_os_<case>_report_draft` | Per Case | Saved Incident Report form fields, MITRE selections, TLP, and Detection Rule draft. |
+| `sentinel_os_<case>_report_draft` | Per Case | Saved Incident Report form fields, MITRE selections, TLP, Detection Rule, and CTI Assessment/Diamond Model/BLUF fields. |
 | `sentinel_os_<case>_graph` | Per Case | Intel Graph state (`nodes`, `edges`, `panX`, `panY`, `zoom`, `nextId`). |
 
 ### Universal Split Panes (`CTIOS.attachSplitter`)
@@ -223,12 +273,12 @@ CTIOS.attachSplitter({
 
 ### Registering a New Scenario
 
-1. Create a new self-contained dataset file at `js/data/case07.js`.
-2. Wire it in `index.html` right after `js/data/case06.js` (before `js/apps/registry.js`):
+1. Create a new self-contained dataset file at `js/data/case19.js`.
+2. Wire it in `index.html` right after `js/data/case18.js` (before `js/apps/registry.js`):
    ```html
-   <script defer src="js/data/case07.js"></script>
+   <script defer src="js/data/case19.js"></script>
    ```
-3. Inside `case07.js`, call `CTIOS.registerCase(caseObj)`. All 8 apps, the top-bar Case Switcher, Progress Tracker, Command Palette, and STIX 2.1/Markdown exporters automatically pick up the new scenario with **zero changes to app code**.
+3. Inside `case19.js`, call `CTIOS.registerCase(caseObj)`. All 8 apps, the difficulty-grouped top-bar Case Switcher, Progress Tracker, Command Palette, Timeline & Live Monitor engine, MISP Feed, and STIX 2.1/Markdown exporters automatically pick up the new scenario with **zero changes to app code**.
 
 ### Complete Case Schema (`js/data/caseXX.js`)
 
@@ -240,27 +290,31 @@ CTIOS.attachSplitter({
   if (!CTIOS || typeof CTIOS.registerCase !== 'function') return;
 
   const caseObj = {
-    caseId: 'INC-2026-07',
+    caseId: 'INC-2026-19',
     title: 'Scenario Title',
-    shortLabel: 'INC-2026-07 — Short Switcher Label (Difficulty)',
-    difficulty: 'Medium', // Tutorial | Easy-Medium | Medium | Medium-Hard | Hard | Absurd
+    shortLabel: 'INC-2026-19 — Short Switcher Label (Real-World CTI)',
+    difficulty: 'Real-World CTI', // Tutorial | Easy | Easy-Medium | Medium | Medium-Hard | Hard | Absurd | Real-World CTI
+    forceHardcore: true,          // Optional: auto-enables & locks top-bar HC toggle
     affectedAsset: 'HOST-01 / HOST-02',
+    hqLocation: { label: 'Meridian HQ (Frankfurt, DE)', lat: 50.1109, lon: 8.6821 },
 
     // 1. Mail Client messages
     emails: [
       {
-        id: 'mail-701',
-        fromName: 'SOC Watch',
+        id: 'mail-1901',
+        folder: 'Inbox',
+        unread: true,
+        escalated: true,
+        fromName: 'SOC Tier-2',
         fromEmail: 'soc@meridian-logistics.eu',
         to: 'cti-desk@meridian-logistics.eu',
-        cc: '',                         // Optional
-        date: '2026-12-01 09:15',
+        cc: '',
+        date: '2026-12-01 09:15 UTC',
         dateHeader: 'Tue, 01 Dec 2026 09:15:00 +0000',
         subject: '[ESCALATION] Alert Summary',
         snippet: 'Preview snippet for inbox list...',
-        escalated: true,
         attachments: [
-          { name: 'artifact.zip', size: '128 KB', sha256: '<64-hex-sha256>' }
+          { filename: 'sample.bin', size: '128 KB', sha256: '<64-hex-sha256>' }
         ],
         body: 'Formatted plain-text message body (IOCs auto-highlighted).',
         rawSource: 'Return-Path: ...\nReceived: ...\nAuthentication-Results: ...'
@@ -270,86 +324,122 @@ CTIOS.attachSplitter({
     // 2. LogViewer SIEM / EDR / Firewall / Auth telemetry
     logs: [
       {
-        id: 'EVT-7001',
-        timestamp: '2026-12-01 09:10:04.120',
+        id: 'EVT-19001',
+        timestamp: '2026-12-01 09:10:04',
         host: 'HOST-01',
         eventType: 'Process',           // Process | Network | DNS | Auth (or custom type)
-        source: 'powershell.exe',
-        details: 'Human-readable event summary (IOCs auto-highlighted).',
-        payload: {
-          win_event_id: 4688,
-          user: 'MERIDIAN\\j.doe',
-          process_name: 'powershell.exe',
-          command_line: '...',
-          dest_ip: '203.0.113.50',
-          dest_domain: 'example-c2.org'
+        type: 'process',                // process | network | dns | vpn (pill tint)
+        source: 'EDR-Linux',
+        summary: 'Human-readable event summary (IOCs auto-highlighted).',
+        details: {
+          user: 't.novotny',
+          pid: 9814,
+          cmdline: '/usr/local/lib/sample.bin --daemon',
+          sha256: '<64-hex-sha256>'
         },
         detectionTarget: true           // Required only if evaluation.detectionChallenge is used
       }
     ],
 
-    // 3. Optional: Multi-Stage Dynamic Escalation Engine
+    // 3a. Optional: Classic Milestone Escalation Engine (used in Absurd cases 15-16)
     stages: [
       {
         id: 'stage-2',
         label: 'Stage 2 — Escalation Title',
-        toastTitle: 'INC-2026-07 // STAGE 2 ESCALATION',
+        toastTitle: 'INC-2026-19 // STAGE 2 ESCALATION',
         toastBody: 'Short bottom-right toast summary.',
-        triggers: [
-          // source: 'sandbox' | 'decoder' | 'terminal' | 'virustotal' | 'whois' | 'shodan' | 'codepaste' | 'forum' | '*'
-          { source: 'sandbox', match: '<sha256_or_filename>' },
-          { source: 'decoder', match: '<decoded_c2_substring>' },
-          { source: 'terminal', match: '<artifact_name>' }
-        ],
-        logs: [ /* Appended to LogViewer with NEW badge */ ],
-        emails: [ /* Prepended to Mail Client with NEW badge */ ],
-        teamchat: [
-          {
-            channelId: 'inc-triage',    // 'inc-triage' or 'dm-marek'
-            author: 'SIEM Escalation Bot',
-            initials: 'SB',
-            role: 'Automated Alert',
-            kind: 'bot',                // 'bot' | 'mentor' | 'self'
-            time: '09:30',
-            body: 'Urgent Stage 2 update...'
+        triggers: [{ source: 'sandbox', match: '<sha256_or_filename>' }],
+        logs: [],
+        emails: [],
+        teamchat: []
+      }
+    ],
+
+    // 3b. Optional: Real-World CTI Timeline Progression, Phase Lead Gating & Live Monitor (v1.1)
+    timeline: {
+      phases: [
+        {
+          id: 'day1',
+          label: 'Day 1',
+          date: '2026-12-01',
+          summary: 'Initial triage & dead-end investigation',
+          requiredLeads: [
+            // sources: ['passivedns' | 'tlsfavicon' | 'decompiler' | 'sandbox' | 'decoder' | 'darkweb' | 'misp' | 'mail' | 'shodan' | 'codepaste' | 'notes' | '*']
+            { id: 'lead_1', sources: ['passivedns'], matches: ['example-c2.org', '203.0.113.50'] },
+            { id: 'lead_2', sources: ['decompiler'], matches: ['sample.bin', '<64-hex-sha256>'] }
+          ],
+          monitorPrompt: 'Deploy a Live Monitor (YARA rule, JARM/Favicon hash, or handle pivot) to advance.',
+          monitorAccepts: ['2ad2ad0002ad2ad', '203.0.113.50', 'rule '],
+          advanceButtonLabel: 'Deploy Monitor & Advance to Day 14'
+        },
+        {
+          id: 'day14',
+          label: 'Day 14',
+          date: '2026-12-15',
+          summary: 'Monitor hit: rotated infrastructure & partner MISP sighting',
+          toastTitle: 'LIVE MONITOR HIT // Day 14',
+          toastBody: 'Deployed monitor matched rotated C2 + new MISP event arrived.',
+          teamchat: [
+            { channelId: 'inc-triage', author: 'Jana Dvořáková', initials: 'JD', role: 'Senior CTI', kind: 'peer', time: 'Day 14 · 10:05', body: '...' }
+          ],
+          extraEmails: [ /* Prepended to Mail Client with NEW badge */ ],
+          extraLogs: [ /* Appended to LogViewer with NEW badge */ ],
+          extraMispEvents: [ /* Prepended to MISP Feed with NEW · Day 14 badge */ ],
+          extraOsint: {
+            virustotal: {},
+            passiveDns: [],
+            tlsFavicon: [],
+            darkwebMonitor: [],
+            geoip: {}
           }
+        }
+      ]
+    },
+
+    // 4. Optional: MISP / Team Intel Feed baseline events (v1.1)
+    mispFeed: [
+      {
+        id: 'MISP-2026-9001',
+        title: 'Partner CERT Sighting / Advisory Title',
+        timestamp: '2026-12-01 08:00 UTC',
+        tlp: 'TLP:AMBER',               // TLP:CLEAR | TLP:GREEN | TLP:AMBER | TLP:RED
+        author: 'CERT-EU Partner Feed',
+        threatLevel: 'High',
+        notes: 'Corroborating intelligence narrative (IOCs auto-highlighted).',
+        tags: ['threat-actor:EXAMPLE', 'tlp:amber'],
+        attributes: [
+          { type: 'ip-dst', value: '203.0.113.50', comment: 'Rotated C2 relay' },
+          { type: 'jarm', value: '2ad2ad0002ad2ad...', comment: 'Shared JARM', pivotTab: 'tlsfavicon' }
         ]
       }
     ],
 
-    // 4. OSINT Browser & Terminal Lookup Dataset
+    // 5. OSINT Browser (11 Tabs) & Terminal Lookup Dataset
     osint: {
-      hq: { label: 'Meridian HQ (Frankfurt, DE)', lat: 50.1109, lon: 8.6821 },
-
       virustotal: {
         '<normalized_ip_domain_or_sha256>': {
           indicator: '<indicator>',
-          type: 'IPv4 Address',         // File (PE32+ DLL) | Domain | IPv4 Address
-          label: 'Short Verdict Label',
-          verdict: 'malicious',         // 'malicious' | 'clean'
-          detections: 24,
-          totalEngines: 92,
-          tags: ['c2', 'apt'],
-          metadata: { 'Key': 'Value' },
-          vendors: [{ engine: 'CrowdStrike', result: 'Malicious.Signature' }]
+          type: 'Domain',
+          verdict: 'clean',             // 'malicious' | 'clean' (supports 0/90 Clean zero-day realism)
+          detections: 0,
+          totalEngines: 90,
+          tags: ['newly-observed', 'zero-detections'],
+          metadata: { 'Reputation Note': '0/90 Clean — freshly staged indicator' },
+          vendors: [{ engine: 'CrowdStrike', result: 'Undetected' }]
         }
       },
 
       whois: {
         '<normalized_domain_or_ip>': {
           query: 'example-c2.org',
-          objectType: 'Domain',
-          registrar: 'Registrar Name',
-          created: '2026-11-20 12:00:00 UTC',
-          updated: '2026-11-20 12:05:00 UTC',
-          expires: '2027-11-20 12:00:00 UTC',
-          registrantOrg: 'REDACTED FOR PRIVACY',
-          registrantCountry: 'SE',
-          asn: 'AS64500',               // Optional (for IP netblocks)
-          cidr: '203.0.113.0/24',       // Optional
-          status: ['clientTransferProhibited'],
-          nameServers: ['ns1.example.net'],
-          abuseEmail: 'abuse@registrar.example'
+          registrar: 'PrivacyGuard GmbH',
+          created: '2026-11-20',
+          expires: '2027-11-20',
+          registrantOrg: 'REDACTED FOR PRIVACY (GDPR)',
+          registrantCountry: 'REDACTED',
+          abuseContact: 'abuse@registrar.example',
+          nameServers: ['elena.ns.cloudflare.com'],
+          status: 'clientTransferProhibited'
         }
       },
 
@@ -358,137 +448,169 @@ CTIOS.attachSplitter({
       shodan: {
         '203.0.113.50': {
           ip: '203.0.113.50',
-          hostnames: ['example-c2.org'],
-          org: 'Hosting Provider',
-          isp: 'Transit ISP',
+          org: 'Hosting Provider [STALE CACHE: 2026-07-04]',
           asn: 'AS64500',
-          country: 'Country (City)',
-          lastSeen: '2026-12-01 08:40 UTC',
+          location: 'Bucharest, Romania (RO)',
+          ports: [80, 443],
           services: [
-            { port: 443, proto: 'TCP/HTTPS', product: 'nginx/1.25', banner: 'HTTP/1.1 200 OK\nServer: nginx/1.25' }
+            { port: 80, proto: 'TCP', service: 'HTTP', banner: 'HTTP/1.1 200 OK\nServer: nginx/1.18' }
           ]
         }
       },
 
+      // v1.1 Passive DNS (array or domain-keyed map)
+      passiveDns: [
+        {
+          domain: 'example-c2.org',
+          ip: '203.0.113.50',
+          recordType: 'A',
+          firstSeen: '2026-11-20',
+          lastSeen: '2026-11-26',
+          asn: 'AS64500',
+          org: 'Hosting Provider',
+          notes: 'Pre-Cloudflare origin IP exposed before CDN proxy was enabled'
+        }
+      ],
+
+      // v1.1 TLS / Favicon Infrastructure Correlation Clusters
+      tlsFavicon: [
+        {
+          pivotType: 'JARM + Favicon Hash',
+          title: 'Shared C2 Relay Cluster',
+          fingerprint: 'sha256:...',
+          jarm: '2ad2ad0002ad2ad22c42d42d000000fa9b3c11',
+          faviconHash: '-1847291044',
+          queryKeys: ['203.0.113.50', 'example-c2.org', '-1847291044'],
+          subject: 'CN=cdn-metrics.local',
+          issuer: 'CN=Self-Signed CA',
+          validFrom: '2026-11-20',
+          validTo: '2027-11-20',
+          verdict: 'malicious',
+          notes: 'Live crawl links primary origin and backup staging relay.',
+          linkedHosts: [
+            { ip: '203.0.113.50', domain: 'example-c2.org', port: 8443, service: 'HTTPS C2', asn: 'AS64500', firstSeen: '2026-11-20', lastSeen: '2026-12-01' }
+          ]
+        }
+      ],
+
+      // GeoIP Map (anti-spoiler: plotted ONLY after analyst searches or pivots to the IP)
       geoip: {
         '203.0.113.50': {
           ip: '203.0.113.50',
           city: 'Tallinn',
-          country: 'Estonia',
+          country: 'Estonia (EE)',
           lat: 59.437,
           lon: 24.7536,
           asn: 'AS64500',
           org: 'Hosting Provider',
-          verdict: 'malicious',         // 'malicious' | 'clean' (hidden in Hardcore Mode)
+          verdict: 'malicious',         // Suppressed in Hardcore / Locked Hardcore Mode
           context: 'Human-readable threat context.'
         }
       },
 
-      codePaste: [
+      codepaste: [
         {
-          id: 'cp-701',
-          platform: 'GitHub Commit',
-          title: 'Commit / Paste Title',
-          author: 'dev_handle',
+          id: 'cp-1901',
+          platform: 'GitHub Advisory / Pastebin',
+          title: 'Reference Title',
+          author: 'researcher',
           date: '2026-11-25',
-          repo: 'dev_handle/repo-name',
-          keywords: ['search_term_1', 'dev_handle'],
-          snippet: 'Leaked snippet or commit diff...'
+          repo: 'org/repo',
+          snippet: 'Leaked snippet or historical breach manifest...'
         }
       ],
 
-      threatForum: [
+      forum: [],
+
+      // v1.1 Darkweb / Telegram Monitor feed
+      darkwebMonitor: [
         {
-          handle: 'actor_handle',
-          aliases: ['GROUP NAME', 'APT-XX'],
-          forum: 'Forum Name',
-          role: 'Operator Role',
-          registered: '2023-01-10',
-          reputation: 'Verified Operator',
-          summary: 'Actor profile summary...',
-          keywords: ['actor_handle', 'group name'],
-          linkedInfra: [
-            { value: 'example-c2.org', type: 'domain', label: 'Primary C2' },
-            { value: '203.0.113.50', type: 'ipv4', label: 'C2 Host' }
-          ],
-          posts: [
-            { title: 'Thread Title', board: 'Board Name', date: '2026-11-22', body: 'Post content...' }
-          ]
+          id: 'dw-1901',
+          sourceType: 'Telegram Channel', // 'Telegram Channel' | 'Ransomware Leak Site' | 'Stealer Log Market'
+          channel: '@actor_channel',
+          handle: '@actor_handle',
+          timestamp: '2026-12-01 06:15 UTC',
+          title: 'Post or Listing Title',
+          body: 'Raw channel/leak post text (IOCs auto-highlighted)...',
+          tags: ['stealer-log', 'eu-logistics'],
+          metadata: { stealerFamily: 'RedLine', price: '$850 USDT' },
+          linkedIndicators: ['203.0.113.50']
         }
       ],
 
+      // Malware Sandbox + Optional v1.1 Ghidra-Style Static Decompiler
       sandbox: {
         '<64-hex-sha256>': {
-          filename: 'sample.dll',
+          filename: 'sample.bin',
           sha256: '<64-hex-sha256>',
-          fileType: 'PE32+ DLL',
-          size: '256 KB',
-          verdict: 'malicious',
-          score: 95,
-          threatLabel: 'Family.Name',
-          environment: 'Windows 11 x64',
-          processTree: [{ depth: 0, name: 'loader.exe', pid: '4012', cmdline: '...' }],
-          networkActivity: [{ type: 'HTTPS C2', dest: 'example-c2.org (203.0.113.50:443)', details: '...' }],
-          persistence: [{ kind: 'Scheduled Task', path: '\\TaskName', value: '...' }],
-          strings: ['line 1', 'line 2']
+          fileType: 'ELF64 Executable',
+          size: '148 KB',
+          verdict: 'clean',             // Can be low score when sandbox evasion occurs
+          score: 12,
+          threatLabel: 'Linux.Backdoor (Sandbox Evasion)',
+          environment: 'Ubuntu 22.04 x64 (EVASION DETECTED)',
+          processTree: [{ depth: 0, name: 'sample.bin', pid: 4412, cmdline: '...' }],
+          networkActivity: [{ type: 'NONE CAPTURED', dest: '—', details: 'Sandbox evasion detected — inspect Static Decompiler.' }],
+          persistence: [{ kind: 'Systemd Timer', path: '~/.config/systemd/user/sample.timer', value: '...' }],
+          strings: ['line 1', 'line 2'],
+          // Optional: string OR array of { name, address, code } enables the Static Decompiler subtab
+          decompiledCode: [
+            {
+              name: 'decrypt_c2_config',
+              address: '0x004012e0',
+              code: 'void decrypt_c2_config(char *out) {\n  /* Readable pseudo-C */\n}'
+            }
+          ]
         }
       },
 
       // Terminal-specific `strings`, `curl -I`, and `dig` fixtures
-      strings: {
-        'sample.dll': { name: 'sample.dll', lines: ['string1', 'string2'] }
-      },
-      httpHeaders: {
-        'https://example-c2.org/sync': ['HTTP/1.1 200 OK', 'Server: nginx/1.25']
-      },
-      dns: {
-        'example-c2.org': { A: ['example-c2.org. 60 IN A 203.0.113.50'] }
-      }
+      strings: { 'sample.bin': ['string1', 'string2'] },
+      httpHeaders: { 'https://example-c2.org/sync': ['HTTP/1.1 200 OK', 'Server: openresty'] },
+      dns: { 'example-c2.org': { A: ['104.21.48.19'] } }
     },
 
-    // 5. TeamChat Briefing & Non-Spoiler Mentor Hints
+    // 6. TeamChat Briefing & Mentor Hints (hints hidden automatically when forceHardcore: true)
     teamchat: {
-      triageChannelName: 'inc-2026-07-triage',
+      triageChannelName: 'inc-2026-19-triage',
       triageTopic: 'Channel topic summary',
+      dmIntro: 'Lead Analyst DM briefing message...',
       triageMessages: [
-        { author: 'SOC Watch', initials: 'SW', role: 'SOC Alert', kind: 'bot', time: '09:15', body: '...' }
+        { author: 'Marek Novák', initials: 'MN', role: 'Lead CTI Analyst', kind: 'mentor', time: 'Day 1 · 09:15', body: '...' }
       ],
-      dmMessages: [
-        { author: 'Marek Novák', initials: 'MN', role: 'Lead CTI Analyst', kind: 'mentor', time: '09:16', body: '...' }
-      ],
-      hints: [
-        { id: 'h7-1', question: 'Hint question button text', reply: 'Helpful non-spoiler guidance.' }
-      ]
+      hints: []
     },
 
-    // 6. CaseNotes Incident Report & Detection Engineering Grading
+    // 7. CaseNotes Incident Report, Optional CTI Assessment & Detection Engineering
     evaluation: {
       recommendedTlp: 'TLP:AMBER',
-      tlpOptions: [
-        { value: 'TLP:CLEAR', label: 'TLP:CLEAR — Unlimited disclosure' },
-        { value: 'TLP:GREEN', label: 'TLP:GREEN — Community-wide sharing' },
-        { value: 'TLP:AMBER', label: 'TLP:AMBER — Limited organizational need-to-know' },
-        { value: 'TLP:RED', label: 'TLP:RED — Named recipients only' }
-      ],
+      // tlpOptions is optional — CaseNotes automatically falls back to CTIOS.DEFAULT_TLP_OPTIONS
+      // Optional v1.1 CTI Executive Assessment (Verdict, Confidence, Diamond Model & BLUF)
+      ctiAssessment: {
+        enabled: true,
+        expectedVerdict: 'True Positive',               // Optional: 'True Positive' | 'Benign False Positive' | 'Inconclusive'
+        expectedConfidence: ['Moderate', 'High'],       // Optional: string or array of accepted levels ('Low' | 'Moderate' | 'High')
+        blufPlaceholder: 'Bottom Line Up Front...'      // BLUF textarea is never auto-graded
+      },
       fields: [
         {
-          key: 'c2Domain',
-          label: 'Malicious C2 Domain',
-          hint: 'Primary command-and-control domain',
-          placeholder: 'e.g. domain.tld',
-          stixType: 'domain' // ipv4 | domain | sha256 | apikey | threat_actor | persistence | host | artifact
+          key: 'originIp',
+          label: 'Pre-Cloudflare Origin C2 IP',
+          hint: 'Unmasked via Passive DNS & Decompiler',
+          placeholder: 'e.g. 203.0.113.50',
+          stixType: 'ipv4' // ipv4 | domain | sha256 | apikey | threat_actor | persistence | host | artifact
         }
       ],
       mitreOptions: [
-        { id: 'T1059.001', name: 'PowerShell', tactic: 'Execution', correct: true, reason: 'Observed in logs.' },
+        { id: 'T1497.001', name: 'Virtualization/Sandbox Evasion', tactic: 'Defense Evasion', correct: true },
         { id: 'T1486', name: 'Data Encrypted for Impact', tactic: 'Impact', correct: false, reason: 'Distractor.' }
       ],
       // Optional: renders the Sigma/YARA validator in Incident Report
       detectionChallenge: {
         prompt: 'Author a Sigma or YARA rule catching malicious events with 0 False Positives.',
         minTruePositives: 3,
-        sigmaStarter: 'title: INC-2026-07 Detection\ndetection:\n  selection:\n    CommandLine|contains:\n      - \'replace_me\'\n  condition: selection',
-        yaraStarter: 'rule INC_2026_07 {\n  strings:\n    $a = "replace_me" nocase\n  condition:\n    any of them\n}'
+        sigmaStarter: '...',
+        yaraStarter: '...'
       },
       evaluate: function (draft, normalize, normalizePayload) {
         const items = [];
@@ -504,7 +626,11 @@ CTIOS.attachSplitter({
 
 ### Designing Fair, Deterministic Scenarios
 
-* **100% Cross-Tool Consistency:** Every IP, domain, SHA-256 hash, filename, timestamp, and host name referenced in `emails`, `logs`, `osint`, `sandbox`, `strings`, and `teamchat` must match verbatim.
-* **No Blind Guessing:** Any multi-layer encoded payload (`Base64`, `Hex`, `XOR`, `ROT13`) must expose its encoding scheme or XOR key deterministically in a loader script, log entry, or `strings` output.
-* **Realistic Red Herrings & False-Positive Baselines:** Benign background jobs or red herrings should always be verifiable as legitimate via IT/Ops emails, VirusTotal `0/92` records, or signed corporate paths—never arbitrary traps.
+* **100% Cross-Tool Consistency:** Every IP, domain, SHA-256 hash, JARM/Favicon hash, filename, timestamp, and host name referenced in `emails`, `logs`, `osint`, `mispFeed`, `sandbox`, `strings`, and `teamchat` must match verbatim.
+* **No Blind Guessing:** Any multi-layer encoded payload (`Base64`, `Hex`, `XOR`, `ROT13`) must expose its encoding scheme or XOR key deterministically in a loader script, log entry, `strings` output, or `decompiledCode` function.
+* **Realistic Data Gaps & Dead Ends (`Real-World CTI`):** Real investigations rarely yield instant answers from a single tool. When authoring advanced scenarios, pair realistic obstacles with deterministic alternate pivots:
+  * **Proxy / Redacted Dead Ends:** Place primary domains behind CDN proxies (e.g., Cloudflare) with GDPR-redacted WHOIS so analysts must pivot via **Passive DNS** and **TLS / Favicon** fingerprints.
+  * **Stale Caches & `0/90 Clean` Verdicts:** Include outdated Shodan/WHOIS cache entries (previous benign tenant before VPS reallocation or domain drop-catch) and `0/90 Clean` VirusTotal records on freshly compiled samples/domains so analysts rely on corroborating infrastructure and behavioral/static evidence rather than reputation scores alone.
+  * **Sandbox Evasion → Static Decompiler:** When a sample evades dynamic execution (`0` captured runtime beacons), always supply readable pseudo-C in `sandbox[sha256].decompiledCode` so the analyst can recover embedded C2 configs, XOR keys, or stealer tags cleanly without external reversing tools.
+  * **Phase Lead Gating Without Spoilers:** Keep `requiredLeads` grounded in natural investigative steps (Passive DNS, TLS/Favicon, Static Decompiler, MISP/Darkweb verification) and ensure `monitorAccepts` accepts any reasonable pivot or YARA rule derived from those Day 1 leads.
 * **Accurate `detectionTarget` Flagging:** When authoring a `detectionChallenge`, mark every genuinely malicious log event in the attack chain with `detectionTarget: true` so analysts writing clean rules targeting real C2 IPs, domains, hashes, or artifacts are never penalized with false positives on true attacker events.
