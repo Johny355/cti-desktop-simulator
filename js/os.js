@@ -27,8 +27,15 @@
   const ICON_DRAG_THRESHOLD = 5;
 
   /* ------------------------------------------------------------------------
-     Safe LocalStorage Helpers
+     Shared Core Utilities (Storage, HTML Escaping, Clipboard, IOC Normalization)
      ------------------------------------------------------------------------ */
+  const DEFAULT_TLP_OPTIONS = [
+    { value: 'TLP:CLEAR', label: 'TLP:CLEAR — Unlimited disclosure' },
+    { value: 'TLP:GREEN', label: 'TLP:GREEN — Community-wide sharing' },
+    { value: 'TLP:AMBER', label: 'TLP:AMBER — Limited organizational need-to-know' },
+    { value: 'TLP:RED', label: 'TLP:RED — Named recipients only' }
+  ];
+
   function safeStorageGet(key, fallback) {
     try {
       const val = global.localStorage.getItem(key);
@@ -47,6 +54,25 @@
     }
   }
 
+  function safeStorageGetJson(key, fallback) {
+    const raw = safeStorageGet(key, '');
+    if (!raw) return fallback;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed !== null && typeof parsed === 'object' ? parsed : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function safeStorageSetJson(key, value) {
+    try {
+      return safeStorageSet(key, JSON.stringify(value));
+    } catch (_) {
+      return false;
+    }
+  }
+
   function escapeHtml(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
@@ -56,15 +82,44 @@
       .replace(/'/g, '&#39;');
   }
 
-  function copyTextToClipboard(text) {
+  function normalizeIndicator(raw) {
+    if (!raw) return '';
+    let s = String(raw).trim();
+    s = s.replace(/^["'`<\s]+|["'`>\s]+$/g, '');
+    s = s.replace(/hxxps?:\/\//gi, 'http://');
+    s = s.replace(/\[\.\]/g, '.').replace(/\(\.\)/g, '.').replace(/\{\.\}/g, '.');
+    s = s.replace(/\[:\]/g, ':');
+    if (/^https?:\/\//i.test(s)) {
+      s = s.replace(/^https?:\/\//i, '');
+      s = s.split('/')[0];
+    } else if (s.includes('/') && !/^[a-f0-9]{64}$/i.test(s)) {
+      s = s.split('/')[0];
+    }
+    if (/^[^:]+:\d+$/.test(s)) {
+      s = s.split(':')[0];
+    }
+    s = s.replace(/\.$/, '');
+    return s.toLowerCase();
+  }
+
+  function copyTextToClipboard(text, btnEl) {
+    const done = () => {
+      if (!btnEl) return;
+      const prev = btnEl.textContent;
+      btnEl.textContent = 'Copied';
+      setTimeout(() => {
+        btnEl.textContent = prev;
+      }, 1300);
+    };
+
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopyText(text, done));
     } else {
-      fallbackCopyText(text);
+      fallbackCopyText(text, done);
     }
   }
 
-  function fallbackCopyText(text) {
+  function fallbackCopyText(text, onDone) {
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.style.position = 'fixed';
@@ -77,6 +132,7 @@
       // Ignore clipboard restriction errors
     }
     ta.remove();
+    if (onDone) onDone();
   }
 
   /* ------------------------------------------------------------------------
@@ -117,14 +173,7 @@
      Progress Tracker (Persisted per Case in localStorage)
      ------------------------------------------------------------------------ */
   function loadProgressMap() {
-    const raw = safeStorageGet(PROGRESS_STORAGE_KEY, '');
-    if (!raw) return {};
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch (_) {
-      return {};
-    }
+    return safeStorageGetJson(PROGRESS_STORAGE_KEY, {});
   }
 
   let progressMap = loadProgressMap();
@@ -148,7 +197,7 @@
       hardcore: hardcoreCompleted,
       updatedAt: new Date().toISOString()
     };
-    safeStorageSet(PROGRESS_STORAGE_KEY, JSON.stringify(progressMap));
+    safeStorageSetJson(PROGRESS_STORAGE_KEY, progressMap);
     renderCaseSwitcher();
     bus.emit('progress:updated', { caseId: caseId, progress: progressMap[caseId] });
   }
@@ -244,20 +293,13 @@
   }
 
   function loadStagesMap() {
-    const raw = safeStorageGet(STAGES_STORAGE_KEY, '');
-    if (!raw) return {};
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch (_) {
-      return {};
-    }
+    return safeStorageGetJson(STAGES_STORAGE_KEY, {});
   }
 
   let unlockedStagesMap = loadStagesMap();
 
   function saveStagesMap() {
-    safeStorageSet(STAGES_STORAGE_KEY, JSON.stringify(unlockedStagesMap));
+    safeStorageSetJson(STAGES_STORAGE_KEY, unlockedStagesMap);
   }
 
   function getUnlockedStages(caseId) {
@@ -1743,18 +1785,11 @@
   let suppressDesktopIconClickUntil = 0;
 
   function loadSavedIconPositions() {
-    const raw = safeStorageGet(ICON_POSITIONS_STORAGE_KEY, '');
-    if (!raw) return {};
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch (_) {
-      return {};
-    }
+    return safeStorageGetJson(ICON_POSITIONS_STORAGE_KEY, {});
   }
 
   function saveIconPositions() {
-    safeStorageSet(ICON_POSITIONS_STORAGE_KEY, JSON.stringify(desktopIconPositions));
+    safeStorageSetJson(ICON_POSITIONS_STORAGE_KEY, desktopIconPositions);
   }
 
   function clearSavedIconPositions() {
@@ -2681,6 +2716,17 @@
       TOP_BAR_HEIGHT: TOP_BAR_HEIGHT,
       DOCK_CLEARANCE: DOCK_CLEARANCE
     },
+    DEFAULT_TLP_OPTIONS: DEFAULT_TLP_OPTIONS,
+    data: {
+      normalizeIndicator: normalizeIndicator
+    },
+    escapeHtml: escapeHtml,
+    safeStorageGet: safeStorageGet,
+    safeStorageSet: safeStorageSet,
+    safeStorageGetJson: safeStorageGetJson,
+    safeStorageSetJson: safeStorageSetJson,
+    copyText: copyTextToClipboard,
+    normalizeIndicator: normalizeIndicator,
     pendingBrowserPivot: null,
     pendingDecoderInput: null,
     pendingGraphNode: null,

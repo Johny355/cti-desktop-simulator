@@ -9,47 +9,8 @@
   const CTIOS = global.CTIOS;
   if (!CTIOS) return;
 
-  function escapeHtml(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  function copyText(text, btnEl) {
-    const done = () => {
-      if (!btnEl) return;
-      const prev = btnEl.textContent;
-      btnEl.textContent = 'Copied';
-      setTimeout(() => {
-        btnEl.textContent = prev;
-      }, 1300);
-    };
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-    } else {
-      fallbackCopy(text, done);
-    }
-  }
-
-  function fallbackCopy(text, onDone) {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand('copy');
-    } catch (_) {
-      // Ignore clipboard restriction errors
-    }
-    ta.remove();
-    if (onDone) onDone();
-  }
+  const escapeHtml = CTIOS.escapeHtml;
+  const copyText = CTIOS.copyText;
 
   const REGEX_PRESETS = [
     { label: 'IPv4 Addresses', pattern: '\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b' },

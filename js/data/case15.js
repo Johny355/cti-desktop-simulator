@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    SENTINEL OS // Case Dataset: INC-2026-15 (Absurd)
    APT Intrusion & False Flag Operation
    Multi-Stage Dynamic Incident, 100+ Logs across 5 Hosts, 3-Layer Payload,
@@ -1251,12 +1251,6 @@
 
     evaluation: {
       recommendedTlp: 'TLP:AMBER',
-      tlpOptions: [
-        { value: 'TLP:CLEAR', label: 'TLP:CLEAR — Unlimited disclosure' },
-        { value: 'TLP:GREEN', label: 'TLP:GREEN — Community-wide sharing' },
-        { value: 'TLP:AMBER', label: 'TLP:AMBER — Limited organizational need-to-know' },
-        { value: 'TLP:RED', label: 'TLP:RED — Named recipients only' }
-      ],
       fields: [
         {
           key: 'trueActor',

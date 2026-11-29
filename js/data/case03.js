@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    SENTINEL OS // Case 03 Dataset (INC-2026-03)
    "Malicious Invoice Macro & InfoStealer Dropper" (Easy)
    30 Logs on 1 Host (HR-WKSTN-11), Straightforward Linear Chain:
@@ -752,12 +752,6 @@
 
     evaluation: {
       recommendedTlp: 'TLP:AMBER',
-      tlpOptions: [
-        { value: 'TLP:CLEAR', label: 'TLP:CLEAR — Unlimited disclosure' },
-        { value: 'TLP:GREEN', label: 'TLP:GREEN — Community-wide sharing' },
-        { value: 'TLP:AMBER', label: 'TLP:AMBER — Limited organizational need-to-know' },
-        { value: 'TLP:RED', label: 'TLP:RED — Named recipients only' }
-      ],
       fields: [
         {
           key: 'attachmentHash',

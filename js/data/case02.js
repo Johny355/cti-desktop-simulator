@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    SENTINEL OS // Case 02 Dataset (INC-2026-02)
    "Business Email Compromise (BEC) & OAuth Phishing" (Easy)
    28 Logs across 2 Hosts (M365-AUTH-GW, FIN-WKSTN-04), 1 Benign Login to
@@ -681,12 +681,6 @@
 
     evaluation: {
       recommendedTlp: 'TLP:AMBER',
-      tlpOptions: [
-        { value: 'TLP:CLEAR', label: 'TLP:CLEAR — Unlimited disclosure' },
-        { value: 'TLP:GREEN', label: 'TLP:GREEN — Community-wide sharing' },
-        { value: 'TLP:AMBER', label: 'TLP:AMBER — Limited organizational need-to-know' },
-        { value: 'TLP:RED', label: 'TLP:RED — Named recipients only' }
-      ],
       fields: [
         {
           key: 'compromisedUser',

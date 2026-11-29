@@ -4,15 +4,6 @@
    ========================================================================== */
 
 /* Shared Utility Controls inside Apps */
-.app-shell {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  background-color: var(--bg-surface);
-  color: var(--text-primary);
-  font-size: 12.5px;
-}
-
 .app-btn {
   display: inline-flex;
   align-items: center;
@@ -1914,13 +1905,6 @@
   font-family: var(--font-mono);
   font-size: 11.5px;
   gap: 6px;
-}
-
-.geoip-quick-ips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
 }
 
 

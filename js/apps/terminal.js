@@ -12,14 +12,7 @@
 
   const PROMPT_STR = 'analyst@sentinel-ws:~$ ';
 
-  function escapeHtml(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
+  const escapeHtml = CTIOS.escapeHtml;
 
   /**
    * Tokenizes shell arguments supporting double and single quoted substrings.
@@ -112,9 +105,7 @@
   function renderTerminalApp(container) {
     const activeCase = CTIOS.getActiveCase ? CTIOS.getActiveCase() : null;
     const caseId = activeCase ? activeCase.caseId : 'INC-2026-01';
-    const normalize = CTIOS.data && CTIOS.data.normalizeIndicator
-      ? CTIOS.data.normalizeIndicator
-      : (v) => String(v || '').trim().toLowerCase();
+    const normalize = CTIOS.normalizeIndicator;
 
     const history = [];
     let historyCursor = -1;

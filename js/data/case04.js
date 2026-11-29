@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    SENTINEL OS // Case 04 Dataset (INC-2026-04)
    "Compromised VPN & Data Staging" (Easy-Medium)
    Multi-host Telemetry (VPN-GW-01 & DEV-WKSTN-12), Benign Red Herring,
@@ -1301,12 +1301,6 @@
       }
     ],
     recommendedTlp: 'TLP:AMBER',
-    tlpOptions: [
-      { value: 'TLP:CLEAR', label: 'TLP:CLEAR — Unlimited disclosure' },
-      { value: 'TLP:GREEN', label: 'TLP:GREEN — Limited to community' },
-      { value: 'TLP:AMBER', label: 'TLP:AMBER — Limited to organization / need-to-know' },
-      { value: 'TLP:RED', label: 'TLP:RED — Eyes and ears only (named recipients)' }
-    ],
     evaluate: function (draft, normalize, normalizePayload) {
       const items = [];
 

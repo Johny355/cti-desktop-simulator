@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    SENTINEL OS // Case 05 Dataset (INC-2026-05)
    "Leaked Credentials & Threat Actor Attribution" (Medium)
    Multi-host Logs (API-GW-02 & DEV-SRV-04), 1 Benign CI/CD Red Herring,
@@ -1193,12 +1193,6 @@
       }
     ],
     recommendedTlp: 'TLP:AMBER',
-    tlpOptions: [
-      { value: 'TLP:CLEAR', label: 'TLP:CLEAR — Unlimited disclosure' },
-      { value: 'TLP:GREEN', label: 'TLP:GREEN — Limited to community' },
-      { value: 'TLP:AMBER', label: 'TLP:AMBER — Limited to organization / need-to-know' },
-      { value: 'TLP:RED', label: 'TLP:RED — Eyes and ears only (named recipients)' }
-    ],
     evaluate: function (draft, normalize) {
       const items = [];
 

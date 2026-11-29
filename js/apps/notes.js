@@ -10,32 +10,11 @@
   const CTIOS = global.CTIOS;
   if (!CTIOS) return;
 
-  function escapeHtml(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  function safeStorageGet(key, fallback) {
-    try {
-      const val = global.localStorage.getItem(key);
-      return val !== null ? val : fallback;
-    } catch (_) {
-      return fallback;
-    }
-  }
-
-  function safeStorageSet(key, value) {
-    try {
-      global.localStorage.setItem(key, value);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
+  const escapeHtml = CTIOS.escapeHtml;
+  const safeStorageGet = CTIOS.safeStorageGet;
+  const safeStorageSet = CTIOS.safeStorageSet;
+  const safeStorageGetJson = CTIOS.safeStorageGetJson;
+  const safeStorageSetJson = CTIOS.safeStorageSetJson;
 
   function scratchpadKey(caseId) {
     return 'sentinel_os_' + String(caseId).toLowerCase().replace(/[^a-z0-9]/g, '_') + '_scratchpad';
@@ -612,18 +591,11 @@
       draft[f.key] = '';
     });
 
-    const raw = safeStorageGet(reportDraftKey(caseId), '');
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          Object.assign(draft, parsed);
-          if (!Array.isArray(draft.mitreSelected)) {
-            draft.mitreSelected = [];
-          }
-        }
-      } catch (_) {
-        // Ignore corrupt draft
+    const parsed = safeStorageGetJson(reportDraftKey(caseId), null);
+    if (parsed) {
+      Object.assign(draft, parsed);
+      if (!Array.isArray(draft.mitreSelected)) {
+        draft.mitreSelected = [];
       }
     }
 
@@ -1131,9 +1103,7 @@
   function renderNotesApp(container) {
     cleanupNotesListeners();
     const caseData = CTIOS.getActiveCase ? CTIOS.getActiveCase() : null;
-    const normalize = CTIOS.data && CTIOS.data.normalizeIndicator
-      ? CTIOS.data.normalizeIndicator
-      : (v) => String(v || '').trim().toLowerCase();
+    const normalize = CTIOS.normalizeIndicator;
 
     if (!caseData || !caseData.evaluation) {
       container.innerHTML = '<div class="logs-empty">Active case evaluation dataset unavailable.</div>';
@@ -1172,9 +1142,12 @@
       })
       .join('');
 
+    const tlpOptions = Array.isArray(evalKey.tlpOptions) && evalKey.tlpOptions.length
+      ? evalKey.tlpOptions
+      : CTIOS.DEFAULT_TLP_OPTIONS;
     const tlpOptionsHtml =
       '<option value="">Select TLP classification...</option>' +
-      evalKey.tlpOptions
+      tlpOptions
         .map(
           (opt) =>
             '<option value="' + escapeHtml(opt.value) + '"' +
@@ -1372,7 +1345,7 @@
         nextDraft[input.dataset.fieldKey] = input.value;
       });
       sessionState.draft = nextDraft;
-      safeStorageSet(reportDraftKey(caseData.caseId), JSON.stringify(sessionState.draft));
+      safeStorageSetJson(reportDraftKey(caseData.caseId), sessionState.draft);
     }
 
     function renderReview(review) {

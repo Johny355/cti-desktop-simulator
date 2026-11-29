@@ -742,12 +742,6 @@
 
     evaluation: {
       recommendedTlp: 'TLP:AMBER',
-      tlpOptions: [
-        { value: 'TLP:CLEAR', label: 'TLP:CLEAR — Unlimited disclosure' },
-        { value: 'TLP:GREEN', label: 'TLP:GREEN — Community-wide sharing' },
-        { value: 'TLP:AMBER', label: 'TLP:AMBER — Limited organizational need-to-know' },
-        { value: 'TLP:RED', label: 'TLP:RED — Named recipients only' }
-      ],
       fields: [
         {
           key: 'exploitedEdge',

@@ -10,32 +10,9 @@
   const CTIOS = global.CTIOS;
   if (!CTIOS) return;
 
-  function escapeHtml(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  function safeStorageGet(key, fallback) {
-    try {
-      const val = global.localStorage.getItem(key);
-      return val !== null ? val : fallback;
-    } catch (_) {
-      return fallback;
-    }
-  }
-
-  function safeStorageSet(key, value) {
-    try {
-      global.localStorage.setItem(key, value);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
+  const escapeHtml = CTIOS.escapeHtml;
+  const safeStorageGetJson = CTIOS.safeStorageGetJson;
+  const safeStorageSetJson = CTIOS.safeStorageSetJson;
 
   function graphStorageKey(caseId) {
     return 'sentinel_os_' + String(caseId || 'INC-2026-01').toLowerCase().replace(/[^a-z0-9]/g, '_') + '_graph';
@@ -68,23 +45,16 @@
   const NODE_H = 54;
 
   function loadCaseGraph(caseId) {
-    const raw = safeStorageGet(graphStorageKey(caseId), '');
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.nodes) && Array.isArray(parsed.edges)) {
-          return {
-            nodes: parsed.nodes,
-            edges: parsed.edges,
-            nextId: Number(parsed.nextId) || (parsed.nodes.length + parsed.edges.length + 1),
-            panX: Number(parsed.panX) || 0,
-            panY: Number(parsed.panY) || 0,
-            zoom: Number(parsed.zoom) || 1
-          };
-        }
-      } catch (_) {
-        // Fallback to clean graph
-      }
+    const parsed = safeStorageGetJson(graphStorageKey(caseId), null);
+    if (parsed && Array.isArray(parsed.nodes) && Array.isArray(parsed.edges)) {
+      return {
+        nodes: parsed.nodes,
+        edges: parsed.edges,
+        nextId: Number(parsed.nextId) || (parsed.nodes.length + parsed.edges.length + 1),
+        panX: Number(parsed.panX) || 0,
+        panY: Number(parsed.panY) || 0,
+        zoom: Number(parsed.zoom) || 1
+      };
     }
     return {
       nodes: [],
@@ -190,7 +160,7 @@
     const arrowSelId = 'graph-arrow-sel-' + caseId;
 
     function persistGraph() {
-      safeStorageSet(graphStorageKey(caseId), JSON.stringify(state));
+      safeStorageSetJson(graphStorageKey(caseId), state);
     }
 
     function applyTransform() {

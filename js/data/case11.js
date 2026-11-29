@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    SENTINEL OS // Case 11 Dataset (INC-2026-11)
    "Lateral Movement & Living-off-the-Land (LotL)" (Hard)
    80 Logs across 4 Hosts (OPS-WKSTN-03, JUMP-HOST-01, FILE-SRV-02, DC-01),
@@ -892,12 +892,6 @@
       }
     ],
     recommendedTlp: 'TLP:AMBER',
-    tlpOptions: [
-      { value: 'TLP:CLEAR', label: 'TLP:CLEAR — Unlimited disclosure' },
-      { value: 'TLP:GREEN', label: 'TLP:GREEN — Limited to community' },
-      { value: 'TLP:AMBER', label: 'TLP:AMBER — Limited to organization / need-to-know' },
-      { value: 'TLP:RED', label: 'TLP:RED — Eyes and ears only (named recipients)' }
-    ],
     evaluate: function (draft, normalize, normalizePayload) {
       const items = [];
 

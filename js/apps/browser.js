@@ -10,14 +10,7 @@
   const CTIOS = global.CTIOS;
   if (!CTIOS) return;
 
-  function escapeHtml(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
+  const escapeHtml = CTIOS.escapeHtml;
 
   function highlightTermHtml(text, term) {
     const str = String(text == null ? '' : text);
@@ -138,9 +131,7 @@
       lat: 50.1109,
       lon: 8.6821
     };
-    const normalize = CTIOS.data && CTIOS.data.normalizeIndicator
-      ? CTIOS.data.normalizeIndicator
-      : (v) => String(v || '').trim().toLowerCase();
+    const normalize = CTIOS.normalizeIndicator;
 
     let activeTab = 'virustotal';
 
