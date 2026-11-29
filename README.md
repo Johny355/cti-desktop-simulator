@@ -2,10 +2,10 @@
 
 An interactive, browser-based **Cyber Threat Intelligence (CTI) Analyst Workstation** built as a realistic virtual desktop environment. Designed for practical Blue Team and CTI triage—combining SIEM log hunting, OSINT pivoting, payload decoding, malware sandbox analysis, link analysis, threat actor attribution, and Sigma/YARA detection engineering inside a clean, utilitarian dark OS workspace.
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-SENTINEL%20OS%20v1.0.0-1f6feb?style=for-the-badge)](https://johny355.github.io/cti-desktop-simulator/)
+[![Launch Workstation](https://img.shields.io/badge/Launch%20Workstation-SENTINEL%20OS%20v1.0.0-1f6feb?style=for-the-badge)](https://johny355.github.io/cti-desktop-simulator/)
 [![GitHub Repo](https://img.shields.io/badge/GitHub-Johny355%2Fcti--desktop--simulator-21262d?style=for-the-badge)](https://github.com/Johny355/cti-desktop-simulator)
 
-**[Launch Live Demo → https://johny355.github.io/cti-desktop-simulator/](https://johny355.github.io/cti-desktop-simulator/)**
+**[Launch Workstation → https://johny355.github.io/cti-desktop-simulator/](https://johny355.github.io/cti-desktop-simulator/)**
 
 ![SENTINEL OS Workstation Preview](assets/screenshot.png)
 
@@ -85,8 +85,8 @@ Switch scenarios anytime via the difficulty-grouped top-bar **Case Switcher** or
 
 **SENTINEL OS** is built with pure **HTML5**, **CSS3**, and modular **Vanilla JavaScript**—zero frameworks, zero npm packages, and zero build steps. (The only external CDN dependency is Leaflet.js 1.9.4 + dark basemap tiles for the GeoIP Map; all core workstation features also function cleanly offline.)
 
-### Option 1: Try the Live Demo
-Open **[https://johny355.github.io/cti-desktop-simulator/](https://johny355.github.io/cti-desktop-simulator/)** directly in any desktop browser.
+### Option 1: Launch Workstation Online
+Open **[https://johny355.github.io/cti-desktop-simulator/](https://johny355.github.io/cti-desktop-simulator/)** directly in any desktop browser—the full 16-scenario workstation runs client-side with no login required.
 
 ### Option 2: Run Locally
 1. Clone the repository:
@@ -101,6 +101,12 @@ Open **[https://johny355.github.io/cti-desktop-simulator/](https://johny355.gith
 ## Documentation
 
 For the complete **Analyst Tool Guide**, **Architecture Overview**, and **Case Authoring Guide**, read **[DOCUMENTATION.md](DOCUMENTATION.md)**.
+
+---
+
+## Development Note / AI Disclosure
+
+This project was designed, directed, and tested with the assistance of AI tools for rapid prototyping, code generation, and CTI scenario authoring. All scenarios, interactive tools, encoded payloads, and detection validation rules were reviewed and verified end-to-end in the browser.
 
 ---
 
