@@ -1314,9 +1314,193 @@
   };
 
   /* ------------------------------------------------------------------------
-     5. Case 01 Peer-Review Evaluation Reference (used by CaseNotes & Report)
+     4b. GeoIP Infrastructure Records (for OSINT Browser GeoIP Map)
+     ------------------------------------------------------------------------ */
+  const geoip = {
+    '91.215.85.142': {
+      ip: '91.215.85.142',
+      city: 'Amsterdam',
+      country: 'Netherlands (NL)',
+      lat: 52.3676,
+      lon: 4.9041,
+      asn: 'AS210644',
+      org: 'Aeza International Ltd',
+      verdict: 'malicious',
+      context: 'Confirmed LummaC2 staging & telemetry exfiltration server (ports 443, 8443; cdn-eu-settlements.top).'
+    },
+    '194.87.139.214': {
+      ip: '194.87.139.214',
+      city: 'Amsterdam',
+      country: 'Netherlands (NL)',
+      lat: 52.3105,
+      lon: 4.7683,
+      asn: 'AS49505',
+      org: 'VDSina Cloud Hosting B.V.',
+      verdict: 'malicious',
+      context: 'Originating SMTP relay for spoofed invoice spearphishing (mail.nordic-invoicing-eu.com).'
+    },
+    '185.199.108.153': {
+      ip: '185.199.108.153',
+      city: 'Stockholm',
+      country: 'Sweden (SE)',
+      lat: 59.3293,
+      lon: 18.0686,
+      asn: 'AS54113',
+      org: 'NordicFreight Europe AB / Fastly',
+      verdict: 'clean',
+      context: 'Legitimate vendor web portal (nordicfreight.eu).'
+    },
+    '20.190.159.68': {
+      ip: '20.190.159.68',
+      city: 'Redmond, WA',
+      country: 'United States (US)',
+      lat: 47.674,
+      lon: -122.1215,
+      asn: 'AS8075',
+      org: 'Microsoft Corporation',
+      verdict: 'clean',
+      context: 'Trusted Microsoft Windows Update CDN endpoint (download.windowsupdate.com).'
+    },
+    '54.230.149.82': {
+      ip: '54.230.149.82',
+      city: 'Seattle, WA',
+      country: 'United States (US)',
+      lat: 47.6062,
+      lon: -122.3321,
+      asn: 'AS16509',
+      org: 'Amazon CloudFront',
+      verdict: 'clean',
+      context: 'Benign Slack Edge API infrastructure (edgeapi.slack.com).'
+    },
+    '52.98.164.18': {
+      ip: '52.98.164.18',
+      city: 'Dublin',
+      country: 'Ireland (IE)',
+      lat: 53.3498,
+      lon: -6.2603,
+      asn: 'AS8075',
+      org: 'Microsoft Exchange Online',
+      verdict: 'clean',
+      context: 'Corporate Microsoft 365 Exchange sync endpoint (outlook.office365.com).'
+    }
+  };
+
+  /* ------------------------------------------------------------------------
+     4c. TeamChat Scenario Context & Non-Spoiler Mentor Hints
+     ------------------------------------------------------------------------ */
+  const teamchat = {
+    triageChannelName: 'inc-2026-01-triage',
+    triageTopic: 'Active Incident Triage // FIN-WKSTN-04 (Meridian Logistics GmbH)',
+    triageMessages: [
+      {
+        author: 'SOC-Automation',
+        initials: 'SA',
+        role: 'SOAR Bot',
+        kind: 'system',
+        time: '08:46',
+        body:
+          '[ESCALATION INC-2026-01] Endpoint FIN-WKSTN-04 (10.42.14.88, user m.keller) triggered anomalous child-process & outbound network alerts shortly after receiving an external invoice email. Mail artifact and SIEM telemetry attached to workstation.'
+      },
+      {
+        author: 'Marek Novák',
+        initials: 'MN',
+        role: 'Lead CTI Analyst',
+        kind: 'mentor',
+        time: '08:48',
+        body:
+          'Assigned INC-2026-01 to our junior CTI analyst on shift. Keep all unverified IOCs defanged in external channels and submit the completed triage report via CaseNotes once the attack chain is mapped.'
+      }
+    ],
+    dmMessages: [
+      {
+        author: 'Marek Novák',
+        initials: 'MN',
+        role: 'Lead CTI Analyst',
+        kind: 'mentor',
+        time: '08:49',
+        body:
+          'Morning — I just assigned INC-2026-01 ("Finance Desk Spearphishing & InfoStealer") to you.\n\n' +
+          'Accounts Payable (m.keller on FIN-WKSTN-04) received an urgent freight settlement email around 08:41 UTC and our EDR flagged follow-on activity a couple minutes later. Your objective is to reconstruct the full attack chain using Mail Client, LogViewer, Terminal, and the OSINT Browser, then submit your CTI report in CaseNotes & Report.\n\n' +
+          'Take your time separating normal corporate noise from actual malicious activity. If you hit a wall at any stage, click one of the quick questions below and I will point you in the right direction.'
+      }
+    ],
+    hints: [
+      {
+        id: 'start',
+        question: 'Where should I start?',
+        reply:
+          'Start with the initial trigger: open the Mail Client and triage the escalated message in the inbox. From there, pivot to LogViewer to see what actually executed on FIN-WKSTN-04 right after the email arrived. Keep CaseNotes open as a scratchpad so you can collect artifacts as you go.'
+      },
+      {
+        id: 'email',
+        question: 'What should I look for in the phishing email?',
+        reply:
+          'Never trust the display "From" address alone. Click "View Raw Headers / .eml Source" to compare the visible sender against Return-Path, the originating Received IP, and Authentication-Results (SPF, DKIM, DMARC). Also check the attachment extension carefully and copy its SHA-256 hash so you can run it through VirusTotal in the OSINT Browser.'
+      },
+      {
+        id: 'powershell',
+        question: 'I found a PowerShell command in LogViewer — how do I analyze it?',
+        reply:
+          'Click that PowerShell row in LogViewer to open the Event Detail Inspector at the bottom. Copy the Base64 value passed to -EncodedCommand, open the Terminal, and run: base64 -d <paste_string>. Our workstation utility automatically handles PowerShell UTF-16LE encoding and will show you the cleartext script.'
+      },
+      {
+        id: 'osint',
+        question: 'How do I investigate the domain/IP I found?',
+        reply:
+          'Use both the OSINT Browser and the Terminal to corroborate infrastructure across sources:\n' +
+          '1. VirusTotal tab: check detection ratio, tags, and contacted infrastructure for hashes, domains, and IPs.\n' +
+          '2. WHOIS / RDAP tab (or `whois` in Terminal): look at the creation date, registrar, and hosting ASN — newly registered domains are a major red flag.\n' +
+          '3. Shodan & GeoIP Map tabs: inspect open ports, banners, and geolocation, and compare against normal corporate traffic.'
+      },
+      {
+        id: 'report',
+        question: 'What do I need to include in the final report?',
+        reply:
+          'Open CaseNotes & Report and switch to the Incident Report tab. You will need:\n' +
+          '- A confirmed malicious SHA-256 hash from the intrusion\n' +
+          '- The confirmed Stage-2 C2 domain and its resolved C2 IP address\n' +
+          '- The decoded Stage-2 payload URL (or executable filename)\n' +
+          '- Accurate MITRE ATT&CK techniques backed strictly by evidence in our logs\n' +
+          '- An appropriate TLP classification for an active internal corporate incident containing victim details.\n' +
+          'Once submitted, I will review it immediately.'
+      }
+    ]
+  };
+
+  /* ------------------------------------------------------------------------
+     5. Case 01 Peer-Review Evaluation Reference & Report Schema
      ------------------------------------------------------------------------ */
   const evaluation = {
+    fields: [
+      {
+        key: 'maliciousHash',
+        label: 'Confirmed Malicious File Hash (SHA-256)',
+        hint: '64-char hex',
+        placeholder: 'Paste confirmed malicious SHA-256 hash...',
+        stixType: 'sha256'
+      },
+      {
+        key: 'c2Domain',
+        label: 'Confirmed C2 Domain',
+        hint: 'e.g. example[.]tld',
+        placeholder: 'Enter C2 / Stage-2 payload domain...',
+        stixType: 'domain'
+      },
+      {
+        key: 'c2Ip',
+        label: 'Confirmed C2 IP Address',
+        hint: 'IPv4',
+        placeholder: 'Enter resolved C2 server IPv4 address...',
+        stixType: 'ipv4'
+      },
+      {
+        key: 'stage2Payload',
+        label: 'Decoded Payload / Stage 2 URL (or Filename)',
+        hint: 'From Base64 cradle',
+        placeholder: 'Enter decoded Stage-2 URL or executable filename...',
+        stixType: 'url_or_file'
+      }
+    ],
     validMaliciousHashes: {
       'a7f4c912d83e6b05f19428c7a3d6e1094b82f5c31e7a9d40b62c8f15e3a47d92':
         'Invoice_Q4_Settlement.pdf.lnk (Phishing LNK Dropper, 48/72 VT)',
@@ -1382,17 +1566,118 @@
       { value: 'TLP:GREEN', label: 'TLP:GREEN — Limited to community' },
       { value: 'TLP:AMBER', label: 'TLP:AMBER — Limited to organization / need-to-know' },
       { value: 'TLP:RED', label: 'TLP:RED — Eyes and ears only (named recipients)' }
-    ]
+    ],
+    evaluate: function (draft, normalize, normalizePayload) {
+      const items = [];
+
+      const cleanHash = String(draft.maliciousHash || '').trim().toLowerCase().replace(/^sha-?256:\s*/i, '');
+      if (cleanHash && evaluation.validMaliciousHashes[cleanHash]) {
+        items.push({
+          label: 'Confirmed Malicious File Hash (SHA-256)',
+          status: 'pass',
+          detail: 'Accurate. Verified malicious artifact: ' + evaluation.validMaliciousHashes[cleanHash] + '.'
+        });
+      } else if (cleanHash && evaluation.benignHashes.includes(cleanHash)) {
+        items.push({
+          label: 'Confirmed Malicious File Hash (SHA-256)',
+          status: 'miss',
+          detail: 'That SHA-256 belongs to the benign HR PDF (0/72 Clean on VirusTotal). Check the escalated invoice attachment or the dropped executable in LogViewer.'
+        });
+      } else {
+        items.push({
+          label: 'Confirmed Malicious File Hash (SHA-256)',
+          status: 'miss',
+          detail: cleanHash
+            ? 'Submitted hash does not match a confirmed malicious artifact from INC-2026-01. Verify the SHA-256 from the Mail Client attachment or LogViewer payload in VirusTotal.'
+            : 'Missing. Extract the SHA-256 hash from the escalated email attachment or the dropped binary in LogViewer and validate it in VirusTotal.'
+        });
+      }
+
+      const cleanDomain = normalize(draft.c2Domain);
+      if (cleanDomain === evaluation.c2Domain) {
+        items.push({
+          label: 'Confirmed C2 Domain',
+          status: 'pass',
+          detail: 'Accurate. Correctly identified the newly registered payload staging & C2 domain.'
+        });
+      } else if (cleanDomain === evaluation.phishingSenderDomain) {
+        items.push({
+          label: 'Confirmed C2 Domain',
+          status: 'warn',
+          detail: 'Close — that is the spoofed phishing SMTP sender domain from the raw headers, not the Stage-2 C2/payload domain contacted by PowerShell. Decode the PowerShell command or check DNS telemetry in LogViewer.'
+        });
+      } else {
+        items.push({
+          label: 'Confirmed C2 Domain',
+          status: 'miss',
+          detail: cleanDomain
+            ? 'Submitted domain does not match the confirmed C2 domain. Review the decoded PowerShell script and DNS queries from powershell.exe in LogViewer.'
+            : 'Missing. Identify the external domain contacted by powershell.exe in LogViewer / decoded payload.'
+        });
+      }
+
+      const cleanIp = normalize(draft.c2Ip);
+      if (cleanIp === evaluation.c2Ip) {
+        items.push({
+          label: 'Confirmed C2 IP Address',
+          status: 'pass',
+          detail: 'Accurate. Matches the resolved C2 server IP observed on ports 443 and 8443.'
+        });
+      } else if (cleanIp === evaluation.phishingRelayIp) {
+        items.push({
+          label: 'Confirmed C2 IP Address',
+          status: 'warn',
+          detail: 'That is the phishing SMTP relay IP from the email headers. Locate the IP address handling the Stage-2 download and outbound telemetry beacons in LogViewer or via `dig`.'
+        });
+      } else {
+        items.push({
+          label: 'Confirmed C2 IP Address',
+          status: 'miss',
+          detail: cleanIp
+            ? 'Submitted IP does not match the C2 server. Check outbound Network events from powershell.exe and the dropped executable in LogViewer.'
+            : 'Missing. Correlate the C2 domain DNS answer and outbound Network logs to find the C2 IPv4 address.'
+        });
+      }
+
+      const cleanPayload = normalizePayload(draft.stage2Payload);
+      const hasStage2File =
+        cleanPayload.includes(evaluation.stage2Filename) ||
+        cleanPayload === evaluation.stage2Url ||
+        cleanPayload.includes('/stage2/' + evaluation.stage2Filename);
+
+      if (cleanPayload && hasStage2File) {
+        const hasFullUrl = cleanPayload.includes(evaluation.c2Domain) && cleanPayload.includes('/stage2/');
+        items.push({
+          label: 'Decoded Payload / Stage 2 URL',
+          status: 'pass',
+          detail: hasFullUrl
+            ? 'Accurate. Full decoded Stage-2 download URL and executable filename verified.'
+            : 'Accurate. Confirmed the decoded Stage-2 executable filename from the PowerShell download cradle.'
+        });
+      } else {
+        items.push({
+          label: 'Decoded Payload / Stage 2 URL',
+          status: 'miss',
+          detail: cleanPayload
+            ? 'Does not match the decoded Stage-2 payload URL or binary name. Decode the -EncodedCommand argument in Terminal using `base64 -d`.'
+            : 'Missing. Decode the PowerShell -EncodedCommand string from LogViewer in Terminal to retrieve the Stage-2 URL and filename.'
+        });
+      }
+
+      return items;
+    }
   };
 
   /* ------------------------------------------------------------------------
-     Attach to CTIOS.data namespace
+     Attach to CTIOS.data & Register Case 01
      ------------------------------------------------------------------------ */
-  CTIOS.data = CTIOS.data || {};
-  CTIOS.data.normalizeIndicator = normalizeIndicator;
-  CTIOS.data.case01 = {
+  const case01Data = {
     caseId: 'INC-2026-01',
+    shortLabel: 'INC-2026-01 — Finance Desk Spearphishing (Tutorial)',
     title: 'Finance Desk Spearphishing & InfoStealer',
+    difficulty: 'Tutorial',
+    affectedAsset: 'FIN-WKSTN-04 (10.42.14.88 / MERIDIAN\\m.keller)',
+    hqLocation: { label: 'Meridian HQ (Frankfurt, DE)', lat: 50.1109, lon: 8.6821 },
     psEncodedCmd: PS_ENCODED_CMD,
     emails: emails,
     logs: logs,
@@ -1401,8 +1686,46 @@
       whois: whois,
       shodan: shodan,
       shodanAliases: shodanAliases,
-      dns: dns
+      dns: dns,
+      geoip: geoip,
+      sandbox: {
+        'f19c4b72e8a03d651092c4e7b5a18d36c7e2049f8a1b5d3e6c902a4f7b8e1c53': {
+          sha256: 'f19c4b72e8a03d651092c4e7b5a18d36c7e2049f8a1b5d3e6c902a4f7b8e1c53',
+          filename: 'svc_host.exe',
+          threatLabel: 'Infostealer.LummaC2.Win32',
+          verdict: 'malicious',
+          score: 95,
+          fileType: 'Win32 PE Executable',
+          size: '412.6 KB',
+          environment: 'Windows 11 Enterprise x64 (Detonated 120s)',
+          processTree: [
+            { depth: 0, name: 'powershell.exe', pid: 7488, cmdline: 'powershell.exe -NoP -NonI -W Hidden -EncodedCommand ...' },
+            { depth: 1, name: 'svc_host.exe', pid: 7604, cmdline: 'C:\\Users\\m.keller\\AppData\\Roaming\\Microsoft\\svc_host.exe' }
+          ],
+          networkActivity: [
+            { type: 'HTTPS POST', dest: '91.215.85.142:8443', details: 'POST /gate/telemetry (18.4 KB browser credential archive)' },
+            { type: 'HTTPS POST', dest: '91.215.85.142:8443', details: 'POST /gate/ping (heartbeat)' }
+          ],
+          persistence: [
+            { kind: 'Dropped File', path: 'C:\\Users\\m.keller\\AppData\\Roaming\\Microsoft\\svc_host.exe', value: 'Unsigned PE32 binary' }
+          ],
+          strings: [
+            'https://cdn-eu-settlements.top/stage2/svc_host.exe',
+            '91.215.85.142:8443',
+            '/gate/telemetry',
+            '\\Google\\Chrome\\User Data\\Default\\Login Data'
+          ]
+        }
+      }
     },
+    teamchat: teamchat,
     evaluation: evaluation
   };
+
+  CTIOS.data = CTIOS.data || {};
+  CTIOS.data.normalizeIndicator = normalizeIndicator;
+  CTIOS.data.case01 = case01Data;
+  if (typeof CTIOS.registerCase === 'function') {
+    CTIOS.registerCase(case01Data);
+  }
 })(window);

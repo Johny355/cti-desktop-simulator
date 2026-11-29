@@ -69,7 +69,7 @@
       id: 'browser',
       name: 'OSINT Browser',
       shortName: 'OSINT Browser',
-      purpose: 'VirusTotal, WHOIS, Shodan',
+      purpose: 'VirusTotal, WHOIS, Shodan, GeoIP, Code & Forum',
       subsystem: 'intel / sandboxed-browser',
       defaultWidth: 780,
       defaultHeight: 500,
@@ -97,6 +97,44 @@
           '<rect x="3" y="4" width="18" height="16" rx="2"/>' +
           '<polyline points="7 9 10 12 7 15"/>' +
           '<line x1="12" y1="15" x2="17" y2="15"/>' +
+        '</svg>'
+    },
+    {
+      id: 'decoder',
+      name: 'Decoder',
+      shortName: 'Decoder',
+      purpose: 'CyberChef Lite · Decode & Extract',
+      subsystem: 'crypto / recipe-bakery',
+      defaultWidth: 780,
+      defaultHeight: 500,
+      minWidth: 500,
+      minHeight: 340,
+      icon:
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' +
+          '<rect x="3" y="3" width="18" height="18" rx="2"/>' +
+          '<path d="M8 8h2v8"/>' +
+          '<path d="M14 8h2a2 2 0 0 1 0 4h-2v4"/>' +
+          '<line x1="7" y1="16" x2="11" y2="16"/>' +
+        '</svg>'
+    },
+    {
+      id: 'graph',
+      name: 'Intel Graph',
+      shortName: 'Intel Graph',
+      purpose: 'Link Analysis & Entity Mapping',
+      subsystem: 'intel / entity-graph',
+      defaultWidth: 820,
+      defaultHeight: 520,
+      minWidth: 520,
+      minHeight: 360,
+      icon:
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' +
+          '<circle cx="6" cy="6" r="3"/>' +
+          '<circle cx="18" cy="6" r="3"/>' +
+          '<circle cx="12" cy="18" r="3"/>' +
+          '<line x1="8.5" y1="7.5" x2="15.5" y2="7.5"/>' +
+          '<line x1="7.2" y1="8.7" x2="10.8" y2="15.3"/>' +
+          '<line x1="16.8" y1="8.7" x2="13.2" y2="15.3"/>' +
         '</svg>'
     },
     {

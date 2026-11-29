@@ -4,15 +4,34 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SENTINEL OS // Analyst Workstation</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
   <link rel="stylesheet" href="css/os.css">
   <link rel="stylesheet" href="css/apps.css">
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script defer src="js/os.js"></script>
   <script defer src="js/data/case01.js"></script>
+  <script defer src="js/data/case02.js"></script>
+  <script defer src="js/data/case03.js"></script>
+  <script defer src="js/data/case04.js"></script>
+  <script defer src="js/data/case05.js"></script>
+  <script defer src="js/data/case06.js"></script>
+  <script defer src="js/data/case07.js"></script>
+  <script defer src="js/data/case08.js"></script>
+  <script defer src="js/data/case09.js"></script>
+  <script defer src="js/data/case10.js"></script>
+  <script defer src="js/data/case11.js"></script>
+  <script defer src="js/data/case12.js"></script>
+  <script defer src="js/data/case13.js"></script>
+  <script defer src="js/data/case14.js"></script>
+  <script defer src="js/data/case15.js"></script>
+  <script defer src="js/data/case16.js"></script>
   <script defer src="js/apps/registry.js"></script>
   <script defer src="js/apps/mail.js"></script>
   <script defer src="js/apps/logs.js"></script>
   <script defer src="js/apps/browser.js"></script>
   <script defer src="js/apps/terminal.js"></script>
+  <script defer src="js/apps/decoder.js"></script>
+  <script defer src="js/apps/graph.js"></script>
   <script defer src="js/apps/teamchat.js"></script>
   <script defer src="js/apps/notes.js"></script>
 </head>
@@ -30,13 +49,21 @@
       </div>
 
       <div class="topbar-section topbar-center">
-        <div class="case-pill" title="Active Incident Workspace">
+        <div class="case-pill" title="Switch Active Incident Workspace">
           <span class="status-dot status-dot-active" aria-hidden="true"></span>
-          <span class="case-pill-text">INC-2026-01: Active</span>
+          <select id="case-switcher" class="case-switcher-select" aria-label="Active Incident Case"></select>
         </div>
       </div>
 
       <div class="topbar-section topbar-right">
+        <button type="button" id="topbar-hardcore-toggle" class="topbar-action-btn topbar-hc-btn" title="Hardcore Mode: Disable TeamChat mentor hints & hide GeoIP verdict tags" aria-pressed="false">
+          <span class="hc-dot" aria-hidden="true"></span>HC
+        </button>
+        <button type="button" id="topbar-cmd-palette" class="topbar-action-btn" title="Open Command Palette (Ctrl+K)" aria-label="Open Command Palette">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:4px"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Ctrl+K
+        </button>
+        <button type="button" id="topbar-reset-layout" class="topbar-action-btn" title="Restore open windows to default positions and sizes">Reset Layout</button>
+        <span class="topbar-divider" aria-hidden="true"></span>
         <div class="sys-indicator" title="Encrypted Corporate Tunnel Active">
           <span class="status-dot status-dot-vpn" aria-hidden="true"></span>
           <span class="sys-indicator-text">VPN: Connected (EU-Central)</span>

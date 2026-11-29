@@ -1,6 +1,6 @@
 /* ==========================================================================
-   SENTINEL OS // Mail Client Application (Phase 2)
-   Thunderbird / Proton Dark-Style Triage Inbox & Raw .eml Header Viewer
+   SENTINEL OS // Mail Client Application (Phase 5)
+   Active-Case Aware Triage Inbox, Raw .eml Viewer, Click-to-Pivot IOCs & Split
    ========================================================================== */
 
 (function (global) {
@@ -51,9 +51,36 @@
     if (onDone) onDone();
   }
 
+  let unsubMailStage = null;
+
+  function cleanupMailApp() {
+    if (unsubMailStage) {
+      unsubMailStage();
+      unsubMailStage = null;
+    }
+  }
+
+  if (CTIOS.bus) {
+    CTIOS.bus.on('case:stageUnlocked', (ev) => {
+      if (!ev || !ev.stage || !Array.isArray(ev.stage.emails) || ev.stage.emails.length === 0) return;
+      if (CTIOS.wm.getFocusedAppId() !== 'mail') {
+        CTIOS.setAppBadge('mail', CTIOS.getAppBadge('mail') + ev.stage.emails.length);
+      }
+    });
+  }
+
   function renderMailApp(container) {
-    const dataset = CTIOS.data && CTIOS.data.case01 ? CTIOS.data.case01.emails : [];
-    const emails = dataset.map((m) => Object.assign({}, m));
+    cleanupMailApp();
+    const activeCase = CTIOS.getActiveCase ? CTIOS.getActiveCase() : null;
+    const dataset = CTIOS.getActiveCaseEmails
+      ? CTIOS.getActiveCaseEmails(activeCase)
+      : activeCase && activeCase.emails
+        ? activeCase.emails
+        : [];
+    let emails = dataset.map((m) => Object.assign({}, m));
+    const linkify = CTIOS.linkifyIocsHtml
+      ? CTIOS.linkifyIocsHtml
+      : (txt) => escapeHtml(txt);
 
     let selectedId = emails.length > 0 ? emails[0].id : null;
     let showRawHeaders = false;
@@ -67,6 +94,7 @@
           '</div>' +
           '<div class="mail-list" role="listbox" aria-label="Messages"></div>' +
         '</aside>' +
+        '<div class="os-splitter os-splitter-vertical mail-splitter" role="separator" aria-orientation="vertical" aria-label="Resize inbox sidebar"></div>' +
         '<section class="mail-reader" aria-label="Message Reader">' +
           '<div class="mail-reader-toolbar">' +
             '<span class="mail-toolbar-meta"></span>' +
@@ -76,10 +104,29 @@
         '</section>' +
       '</div>';
 
+    const appEl = container.querySelector('.mail-app');
+    const sidebarEl = container.querySelector('.mail-sidebar');
+    const splitterEl = container.querySelector('.mail-splitter');
     const listEl = container.querySelector('.mail-list');
     const toolbarMetaEl = container.querySelector('.mail-toolbar-meta');
     const rawToggleBtn = container.querySelector('.mail-raw-toggle');
     const readerScrollEl = container.querySelector('.mail-reader-scroll');
+
+    if (CTIOS.bindIocPivotDelegation) {
+      CTIOS.bindIocPivotDelegation(readerScrollEl);
+    }
+
+    if (CTIOS.attachSplitter) {
+      CTIOS.attachSplitter({
+        handleEl: splitterEl,
+        targetEl: sidebarEl,
+        containerEl: appEl,
+        direction: 'vertical',
+        side: 'start',
+        minSize: 165,
+        minOppositeSize: 240
+      });
+    }
 
     function getSelectedEmail() {
       return emails.find((e) => e.id === selectedId) || null;
@@ -100,6 +147,7 @@
               '<div class="mail-item-subject">' + escapeHtml(mail.subject) + '</div>' +
               '<div class="mail-item-snippet">' + escapeHtml(mail.snippet) + '</div>' +
               '<div class="mail-item-meta">' +
+                (mail.isNewStage ? '<span class="mail-tag mail-tag-new">NEW</span>' : '') +
                 (mail.escalated ? '<span class="mail-tag">Escalated</span>' : '') +
                 (hasAttach ? '<span class="mail-tag">Attachment (' + mail.attachments.length + ')</span>' : '') +
               '</div>' +
@@ -133,12 +181,13 @@
         ? 'Back to Formatted Message'
         : 'View Raw Headers / .eml Source';
 
-      toolbarMetaEl.textContent = 'MSG-ID: ' + mail.id.toUpperCase() + ' // ' + mail.date;
+      toolbarMetaEl.textContent =
+        (activeCase ? activeCase.caseId + ' // ' : '') + mail.id.toUpperCase() + ' // ' + mail.date;
 
       if (showRawHeaders) {
         readerScrollEl.innerHTML =
           '<h2 class="mail-subject-heading">' + escapeHtml(mail.subject) + '</h2>' +
-          '<pre class="mail-raw-source">' + escapeHtml(mail.rawSource) + '</pre>';
+          '<pre class="mail-raw-source">' + linkify(mail.rawSource) + '</pre>';
         return;
       }
 
@@ -155,7 +204,7 @@
                         '<span>' + escapeHtml(att.filename) + '</span>' +
                         '<span class="mail-attachment-size">(' + escapeHtml(att.size) + ')</span>' +
                       '</div>' +
-                      '<div class="mail-attachment-hash">SHA-256: ' + escapeHtml(att.sha256) + '</div>' +
+                      '<div class="mail-attachment-hash">SHA-256: ' + linkify(att.sha256) + '</div>' +
                     '</div>' +
                     '<button type="button" class="app-btn app-btn-xs mail-copy-hash-btn" data-att-idx="' + idx + '">Copy SHA-256</button>' +
                   '</div>'
@@ -168,20 +217,21 @@
         '<h2 class="mail-subject-heading">' + escapeHtml(mail.subject) + '</h2>' +
         '<div class="mail-headers-grid">' +
           '<span class="mail-header-label">From</span>' +
-          '<span class="mail-header-value">' + escapeHtml(mail.fromName + ' <' + mail.fromEmail + '>') + '</span>' +
+          '<span class="mail-header-value">' + linkify(mail.fromName + ' <' + mail.fromEmail + '>') + '</span>' +
           '<span class="mail-header-label">To</span>' +
-          '<span class="mail-header-value">' + escapeHtml(mail.to) + '</span>' +
+          '<span class="mail-header-value">' + linkify(mail.to) + '</span>' +
           (mail.cc
-            ? '<span class="mail-header-label">Cc</span><span class="mail-header-value">' + escapeHtml(mail.cc) + '</span>'
+            ? '<span class="mail-header-label">Cc</span><span class="mail-header-value">' + linkify(mail.cc) + '</span>'
             : '') +
           '<span class="mail-header-label">Date</span>' +
           '<span class="mail-header-value">' + escapeHtml(mail.dateHeader) + '</span>' +
         '</div>' +
         attachmentsHtml +
-        '<div class="mail-body-text">' + escapeHtml(mail.body) + '</div>';
+        '<div class="mail-body-text">' + linkify(mail.body) + '</div>';
 
       readerScrollEl.querySelectorAll('.mail-copy-hash-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           const idx = Number(btn.dataset.attIdx);
           const att = mail.attachments[idx];
           if (att) {
@@ -196,12 +246,23 @@
       renderReader();
     });
 
+    if (CTIOS.bus) {
+      unsubMailStage = CTIOS.bus.on('case:stageUnlocked', (ev) => {
+        if (!ev || !activeCase || ev.caseId !== activeCase.caseId) return;
+        const fresh = CTIOS.getActiveCaseEmails ? CTIOS.getActiveCaseEmails(activeCase) : emails;
+        emails = fresh.map((m) => Object.assign({}, m));
+        const pill = container.querySelector('.mail-count-pill');
+        if (pill) pill.textContent = String(emails.length);
+        renderList();
+      });
+    }
+
     renderList();
     renderReader();
   }
 
   const existing = CTIOS.getApp('mail');
   if (existing) {
-    CTIOS.registerApp(Object.assign({}, existing, { render: renderMailApp }));
+    CTIOS.registerApp(Object.assign({}, existing, { render: renderMailApp, onClose: cleanupMailApp }));
   }
 })(window);

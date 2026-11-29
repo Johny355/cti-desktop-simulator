@@ -1,5 +1,7 @@
 /* ==========================================================================
-   SENTINEL OS // Core Operating System & Window Manager (Phase 3)
+   SENTINEL OS // Core Operating System & Window Manager (Phase 5)
+   Active-Case Manager, Progress Tracker, Reset Layout, Universal Splitters,
+   Click-to-Pivot IOC Menu & Strict Viewport Clamping
    Pure Vanilla JS - Classic script compatible with file:// & GitHub Pages
    ========================================================================== */
 
@@ -12,6 +14,70 @@
   const DEFAULT_MIN_HEIGHT = 260;
   const CASCADE_STEP_X = 32;
   const CASCADE_STEP_Y = 28;
+  const PROGRESS_STORAGE_KEY = 'sentinel_os_case_progress';
+  const HARDCORE_STORAGE_KEY = 'sentinel_os_hardcore_mode';
+  const STAGES_STORAGE_KEY = 'sentinel_os_unlocked_stages';
+  const ICON_POSITIONS_STORAGE_KEY = 'sentinel_os_desktop_icon_positions';
+  const ICON_GRID_OFFSET_X = 16;
+  const ICON_GRID_OFFSET_Y = 16;
+  const ICON_CELL_W = 90;
+  const ICON_CELL_H = 96;
+  const ICON_W = 88;
+  const ICON_H = 84;
+  const ICON_DRAG_THRESHOLD = 5;
+
+  /* ------------------------------------------------------------------------
+     Safe LocalStorage Helpers
+     ------------------------------------------------------------------------ */
+  function safeStorageGet(key, fallback) {
+    try {
+      const val = global.localStorage.getItem(key);
+      return val !== null ? val : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function safeStorageSet(key, value) {
+    try {
+      global.localStorage.setItem(key, value);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
+    } else {
+      fallbackCopyText(text);
+    }
+  }
+
+  function fallbackCopyText(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } catch (_) {
+      // Ignore clipboard restriction errors
+    }
+    ta.remove();
+  }
 
   /* ------------------------------------------------------------------------
      Lightweight Event Bus (for cross-app & OS communication)
@@ -48,12 +114,829 @@
   })();
 
   /* ------------------------------------------------------------------------
+     Progress Tracker (Persisted per Case in localStorage)
+     ------------------------------------------------------------------------ */
+  function loadProgressMap() {
+    const raw = safeStorageGet(PROGRESS_STORAGE_KEY, '');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  let progressMap = loadProgressMap();
+
+  function getCaseProgress(caseId) {
+    return progressMap[caseId] || null;
+  }
+
+  function recordCaseProgress(caseId, passedCount, totalCount, isHardcoreRun) {
+    if (!caseId) return;
+    const prev = progressMap[caseId];
+    const bestScore = prev ? Math.max(prev.bestScore || 0, passedCount) : passedCount;
+    const completed = bestScore >= totalCount && totalCount > 0;
+    const prevHc = Boolean(prev && prev.hardcore);
+    const hardcoreCompleted = prevHc || (Boolean(isHardcoreRun) && passedCount >= totalCount && totalCount > 0);
+
+    progressMap[caseId] = {
+      bestScore: bestScore,
+      totalCount: totalCount,
+      completed: completed,
+      hardcore: hardcoreCompleted,
+      updatedAt: new Date().toISOString()
+    };
+    safeStorageSet(PROGRESS_STORAGE_KEY, JSON.stringify(progressMap));
+    renderCaseSwitcher();
+    bus.emit('progress:updated', { caseId: caseId, progress: progressMap[caseId] });
+  }
+
+  bus.on('report:submitted', (review) => {
+    if (!review || !review.caseId) return;
+    recordCaseProgress(
+      review.caseId,
+      review.passedCount,
+      review.totalCount,
+      Boolean(review.hardcore || hardcoreMode)
+    );
+  });
+
+  /* ------------------------------------------------------------------------
+     Hardcore Mode Manager (Persisted in localStorage)
+     ------------------------------------------------------------------------ */
+  let hardcoreMode = safeStorageGet(HARDCORE_STORAGE_KEY, '0') === '1';
+  let hardcoreToggleEl = null;
+
+  function syncHardcoreUi() {
+    if (document.body) {
+      document.body.classList.toggle('is-hardcore', hardcoreMode);
+    }
+    if (hardcoreToggleEl) {
+      hardcoreToggleEl.classList.toggle('is-active', hardcoreMode);
+      hardcoreToggleEl.setAttribute('aria-pressed', String(hardcoreMode));
+      hardcoreToggleEl.title = hardcoreMode
+        ? 'Hardcore Mode ACTIVE — Hints disabled & GeoIP verdicts hidden (click to disable)'
+        : 'Hardcore Mode: Disable TeamChat mentor hints & hide GeoIP verdict tags';
+    }
+  }
+
+  function isHardcoreMode() {
+    return hardcoreMode;
+  }
+
+  function setHardcoreMode(enabled) {
+    const next = Boolean(enabled);
+    if (hardcoreMode === next) {
+      syncHardcoreUi();
+      return hardcoreMode;
+    }
+    hardcoreMode = next;
+    safeStorageSet(HARDCORE_STORAGE_KEY, hardcoreMode ? '1' : '0');
+    syncHardcoreUi();
+    bus.emit('hardcore:changed', { enabled: hardcoreMode });
+    return hardcoreMode;
+  }
+
+  function toggleHardcoreMode() {
+    return setHardcoreMode(!hardcoreMode);
+  }
+
+  /* ------------------------------------------------------------------------
+     Toast Notification Helper & Multi-Stage Dynamic Incident Engine
+     ------------------------------------------------------------------------ */
+  let toastContainerEl = null;
+
+  function ensureToastContainer() {
+    if (toastContainerEl && document.body.contains(toastContainerEl)) {
+      return toastContainerEl;
+    }
+    toastContainerEl = document.createElement('div');
+    toastContainerEl.className = 'os-toast-container';
+    toastContainerEl.setAttribute('aria-live', 'polite');
+    document.body.appendChild(toastContainerEl);
+    return toastContainerEl;
+  }
+
+  function showToast(title, body, variant) {
+    const host = ensureToastContainer();
+    const toast = document.createElement('div');
+    toast.className = 'os-toast' + (variant === 'urgent' ? ' is-urgent' : '');
+    toast.setAttribute('role', 'status');
+    toast.innerHTML =
+      '<div class="os-toast-head">' +
+        '<span class="os-toast-title">' + escapeHtml(title || 'SENTINEL OS Alert') + '</span>' +
+        '<button type="button" class="os-toast-close" aria-label="Dismiss">&times;</button>' +
+      '</div>' +
+      (body ? '<div class="os-toast-body">' + escapeHtml(body) + '</div>' : '');
+
+    const closeBtn = toast.querySelector('.os-toast-close');
+    const removeToast = () => {
+      if (toast.parentNode) toast.remove();
+    };
+    if (closeBtn) {
+      closeBtn.addEventListener('click', removeToast);
+    }
+    host.appendChild(toast);
+    setTimeout(removeToast, 9000);
+    return toast;
+  }
+
+  function loadStagesMap() {
+    const raw = safeStorageGet(STAGES_STORAGE_KEY, '');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  let unlockedStagesMap = loadStagesMap();
+
+  function saveStagesMap() {
+    safeStorageSet(STAGES_STORAGE_KEY, JSON.stringify(unlockedStagesMap));
+  }
+
+  function getUnlockedStages(caseId) {
+    const id = caseId || activeCaseId;
+    const list = unlockedStagesMap[id];
+    return Array.isArray(list) ? list.slice() : [];
+  }
+
+  function isStageUnlocked(caseId, stageId) {
+    return getUnlockedStages(caseId).indexOf(stageId) !== -1;
+  }
+
+  function getActiveCaseLogs(caseObj) {
+    const c = caseObj || getActiveCase();
+    if (!c) return [];
+    const baseLogs = Array.isArray(c.logs) ? c.logs.slice() : [];
+    const unlocked = getUnlockedStages(c.caseId);
+    if (!Array.isArray(c.stages) || unlocked.length === 0) {
+      return baseLogs;
+    }
+    c.stages.forEach((st) => {
+      if (unlocked.indexOf(st.id) !== -1 && Array.isArray(st.logs)) {
+        st.logs.forEach((l) => {
+          baseLogs.push(Object.assign({}, l, { isNewStage: true, stageId: st.id }));
+        });
+      }
+    });
+    return baseLogs;
+  }
+
+  function getActiveCaseEmails(caseObj) {
+    const c = caseObj || getActiveCase();
+    if (!c) return [];
+    const baseEmails = Array.isArray(c.emails) ? c.emails.slice() : [];
+    const unlocked = getUnlockedStages(c.caseId);
+    if (!Array.isArray(c.stages) || unlocked.length === 0) {
+      return baseEmails;
+    }
+    const injected = [];
+    c.stages.forEach((st) => {
+      if (unlocked.indexOf(st.id) !== -1 && Array.isArray(st.emails)) {
+        st.emails.forEach((em) => {
+          injected.push(Object.assign({}, em, { isNewStage: true, stageId: st.id }));
+        });
+      }
+    });
+    return injected.concat(baseEmails);
+  }
+
+  function unlockCaseStage(caseId, stageId, options) {
+    const id = caseId || activeCaseId;
+    const c = getCase(id);
+    if (!c || !Array.isArray(c.stages)) return false;
+    const stage = c.stages.find((s) => s.id === stageId);
+    if (!stage) return false;
+
+    const current = getUnlockedStages(id);
+    if (current.indexOf(stageId) !== -1) {
+      return false;
+    }
+
+    current.push(stageId);
+    unlockedStagesMap[id] = current;
+    saveStagesMap();
+
+    const silent = Boolean(options && options.silent);
+    bus.emit('case:stageUnlocked', {
+      caseId: id,
+      stageId: stageId,
+      stage: stage,
+      silent: silent
+    });
+
+    if (!silent) {
+      showToast(
+        stage.toastTitle || (id + ' // Incident Escalation'),
+        stage.toastBody || ('New telemetry unlocked for ' + id + '. Inspect LogViewer and TeamChat.'),
+        'urgent'
+      );
+    }
+    return true;
+  }
+
+  function resetCaseStages(caseId) {
+    const id = caseId || activeCaseId;
+    if (!unlockedStagesMap[id] || unlockedStagesMap[id].length === 0) {
+      return false;
+    }
+    delete unlockedStagesMap[id];
+    saveStagesMap();
+    bus.emit('case:stagesReset', { caseId: id });
+    if (id === activeCaseId) {
+      wm.reRenderAll();
+    }
+    return true;
+  }
+
+  function notifyMilestone(source, value) {
+    const c = getActiveCase();
+    if (!c || !Array.isArray(c.stages) || c.stages.length === 0) return false;
+    const rawVal = String(value || '').toLowerCase();
+    if (!rawVal) return false;
+
+    let unlockedAny = false;
+    c.stages.forEach((stage) => {
+      if (isStageUnlocked(c.caseId, stage.id)) return;
+      const triggers = Array.isArray(stage.triggers) ? stage.triggers : [];
+      const hit = triggers.some((t) => {
+        if (!t || !t.match) return false;
+        const srcOk = !t.source || t.source === '*' || t.source === source;
+        return srcOk && rawVal.indexOf(String(t.match).toLowerCase()) !== -1;
+      });
+      if (hit) {
+        if (unlockCaseStage(c.caseId, stage.id)) {
+          unlockedAny = true;
+        }
+      }
+    });
+    return unlockedAny;
+  }
+
+  /* ------------------------------------------------------------------------
+     Active-Case Registry & Switcher Manager
+     ------------------------------------------------------------------------ */
+  const caseMap = new Map();
+  const caseOrder = [];
+  let activeCaseId = 'INC-2026-01';
+  let caseSwitcherEl = null;
+  let resetLayoutBtnEl = null;
+  let isInitialized = false;
+
+  function registerCase(caseData) {
+    if (!caseData || !caseData.caseId) {
+      console.error('[CTIOS] registerCase requires a caseId.');
+      return;
+    }
+    const id = String(caseData.caseId);
+    const exists = caseMap.has(id);
+    caseMap.set(id, caseData);
+    if (!exists) {
+      caseOrder.push(id);
+    }
+    if (!caseMap.has(activeCaseId)) {
+      activeCaseId = id;
+    }
+    if (isInitialized) {
+      renderCaseSwitcher();
+    }
+  }
+
+  function getCase(caseId) {
+    return caseMap.get(caseId) || null;
+  }
+
+  function compareCaseIds(a, b) {
+    return String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
+  }
+
+  function getAllCases() {
+    return caseOrder
+      .slice()
+      .sort(compareCaseIds)
+      .map((id) => caseMap.get(id));
+  }
+
+  function getActiveCase() {
+    return caseMap.get(activeCaseId) || (caseOrder.length ? caseMap.get(caseOrder[0]) : null);
+  }
+
+  function formatCaseOptionLabel(caseObj) {
+    const base = caseObj.shortLabel || caseObj.caseId + ' — ' + caseObj.title;
+    const prog = getCaseProgress(caseObj.caseId);
+    if (!prog) return base;
+    const hcTag = prog.hardcore ? ' · HC' : '';
+    if (prog.completed) {
+      return '✓ [' + prog.bestScore + '/' + prog.totalCount + hcTag + '] ' + base;
+    }
+    return '[' + prog.bestScore + '/' + prog.totalCount + hcTag + '] ' + base;
+  }
+
+  const CASE_DIFFICULTY_GROUPS = [
+    { key: 'tutorial', label: 'Tutorial', matches: ['tutorial'] },
+    { key: 'easy', label: 'Easy', matches: ['easy', 'easy-medium'] },
+    { key: 'medium', label: 'Medium', matches: ['medium'] },
+    { key: 'medium-hard', label: 'Medium-Hard', matches: ['medium-hard'] },
+    { key: 'hard', label: 'Hard', matches: ['hard'] },
+    { key: 'absurd', label: 'Absurd', matches: ['absurd'] }
+  ];
+
+  function resolveDifficultyGroupKey(difficulty) {
+    const norm = String(difficulty || '').trim().toLowerCase();
+    for (let i = 0; i < CASE_DIFFICULTY_GROUPS.length; i += 1) {
+      if (CASE_DIFFICULTY_GROUPS[i].matches.indexOf(norm) !== -1) {
+        return CASE_DIFFICULTY_GROUPS[i].key;
+      }
+    }
+    return 'other';
+  }
+
+  function renderCaseSwitcher() {
+    if (!caseSwitcherEl) return;
+    const cases = getAllCases();
+    caseSwitcherEl.innerHTML = '';
+
+    const buckets = new Map();
+    CASE_DIFFICULTY_GROUPS.forEach((g) => buckets.set(g.key, []));
+    buckets.set('other', []);
+
+    cases.forEach((c) => {
+      const k = resolveDifficultyGroupKey(c.difficulty);
+      buckets.get(k).push(c);
+    });
+
+    const appendGroup = (label, list) => {
+      if (!list || list.length === 0) return;
+      list.sort((a, b) => compareCaseIds(a.caseId, b.caseId));
+      const groupEl = document.createElement('optgroup');
+      groupEl.label = label;
+      list.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.caseId;
+        opt.textContent = formatCaseOptionLabel(c);
+        if (c.caseId === activeCaseId) {
+          opt.selected = true;
+        }
+        groupEl.appendChild(opt);
+      });
+      caseSwitcherEl.appendChild(groupEl);
+    };
+
+    CASE_DIFFICULTY_GROUPS.forEach((g) => {
+      appendGroup(g.label, buckets.get(g.key));
+    });
+    appendGroup('Other', buckets.get('other'));
+
+    caseSwitcherEl.value = activeCaseId;
+  }
+
+  function setActiveCase(caseId) {
+    if (!caseMap.has(caseId)) {
+      console.warn('[CTIOS] Unknown caseId:', caseId);
+      return false;
+    }
+    if (activeCaseId === caseId) {
+      return true;
+    }
+
+    hidePivotMenu();
+    activeCaseId = caseId;
+    if (caseSwitcherEl && caseSwitcherEl.value !== caseId) {
+      caseSwitcherEl.value = caseId;
+    }
+
+    const caseData = getActiveCase();
+    bus.emit('case:changed', { caseId: activeCaseId, caseData: caseData });
+
+    wm.reRenderAll();
+    return true;
+  }
+
+  /* ------------------------------------------------------------------------
+     Click-to-Pivot IOC Tokenizer, Context Menu & Cross-App Pivot Helpers
+     ------------------------------------------------------------------------ */
+  const IOC_MASTER_REGEX =
+    /(C:\\(?:Users\\Public|ProgramData|Windows\\Temp)\\[^\s"'<>|,;]+|\b[a-fA-F0-9]{66,}\b|\b[a-fA-F0-9]{64}\b|\b(?:sk_live_[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{12,})\b|\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b|\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+(?:com|net|org|eu|top|xyz|info|io|ru|cz|de|uk|kz|md|ro|sg|ee|bg|rs|dev|gov|edu|local)\b)/g;
+
+  function classifyIocToken(val) {
+    if (/^C:\\/i.test(val)) return 'winpath';
+    if (/^[a-fA-F0-9]{66,}$/.test(val)) return 'hexblob';
+    if (/^[a-fA-F0-9]{64}$/.test(val)) return 'sha256';
+    if (/^(?:sk_live_|ghp_)/.test(val)) return 'apikey';
+    if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(val)) return 'ipv4';
+    return 'domain';
+  }
+
+  function applyHighlightToPlainSegment(segment, highlightRegex) {
+    if (!highlightRegex || !segment) return escapeHtml(segment);
+    try {
+      const flags = highlightRegex.flags.includes('g')
+        ? highlightRegex.flags
+        : highlightRegex.flags + 'g';
+      const re = new RegExp(highlightRegex.source, flags);
+      let out = '';
+      let lastIdx = 0;
+      let match;
+      let safety = 0;
+
+      while ((match = re.exec(segment)) !== null && safety < 200) {
+        safety += 1;
+        if (match[0].length === 0) {
+          re.lastIndex += 1;
+          continue;
+        }
+        if (match.index > lastIdx) {
+          out += escapeHtml(segment.slice(lastIdx, match.index));
+        }
+        out += '<mark class="regex-match">' + escapeHtml(match[0]) + '</mark>';
+        lastIdx = match.index + match[0].length;
+      }
+      if (lastIdx < segment.length) {
+        out += escapeHtml(segment.slice(lastIdx));
+      }
+      return out;
+    } catch (_) {
+      return escapeHtml(segment);
+    }
+  }
+
+  /**
+   * Safely wraps detected IOCs (SHA-256, API keys, IPv4, domains) in clickable
+   * .ioc-token spans, optionally applying regex <mark> highlighting cleanly.
+   */
+  function linkifyIocsHtml(text, highlightRegex) {
+    const str = String(text == null ? '' : text);
+    if (!str) return '';
+
+    const re = new RegExp(IOC_MASTER_REGEX.source, 'g');
+    let out = '';
+    let lastIdx = 0;
+    let match;
+
+    while ((match = re.exec(str)) !== null) {
+      const token = match[0];
+      const idx = match.index;
+      // Avoid matching email usernames or file extensions preceded by '@' when only domain part
+      if (idx > lastIdx) {
+        out += applyHighlightToPlainSegment(str.slice(lastIdx, idx), highlightRegex);
+      }
+      const iocType = classifyIocToken(token);
+      const inner = applyHighlightToPlainSegment(token, highlightRegex);
+      out +=
+        '<span class="ioc-token ioc-type-' +
+        escapeHtml(iocType) +
+        '" data-ioc-value="' +
+        escapeHtml(token) +
+        '" data-ioc-type="' +
+        escapeHtml(iocType) +
+        '" title="Click or right-click to pivot on ' +
+        escapeHtml(token) +
+        '">' +
+        inner +
+        '</span>';
+      lastIdx = idx + token.length;
+    }
+
+    if (lastIdx < str.length) {
+      out += applyHighlightToPlainSegment(str.slice(lastIdx), highlightRegex);
+    }
+    return out;
+  }
+
+  let activePivotMenuEl = null;
+
+  function hidePivotMenu() {
+    if (activePivotMenuEl) {
+      activePivotMenuEl.remove();
+      activePivotMenuEl = null;
+    }
+  }
+
+  function pivotToBrowser(tabId, query) {
+    const payload = { tab: tabId, query: String(query || '').trim() };
+    CTIOS.pendingBrowserPivot = payload;
+    const alreadyOpen = wm.isOpen('browser');
+    wm.open('browser');
+    if (alreadyOpen) {
+      bus.emit('browser:pivot', payload);
+    }
+  }
+
+  function sendToDecoder(value) {
+    const payload = { value: String(value || '') };
+    CTIOS.pendingDecoderInput = payload;
+    const alreadyOpen = wm.isOpen('decoder');
+    wm.open('decoder');
+    if (alreadyOpen) {
+      bus.emit('decoder:input', payload);
+    }
+  }
+
+  function mapIocTypeToGraphEntity(iocType) {
+    return (
+      {
+        ipv4: 'IP',
+        domain: 'Domain',
+        sha256: 'Hash',
+        handle: 'Handle',
+        apikey: 'Artifact',
+        winpath: 'Artifact',
+        hexblob: 'Artifact',
+        host: 'Host',
+        user: 'User',
+        actor: 'Threat Actor'
+      }[String(iocType || '').toLowerCase()] || 'Artifact'
+    );
+  }
+
+  function pinToGraph(label, entityType) {
+    const payload = {
+      label: String(label || '').trim(),
+      type: entityType || 'Artifact'
+    };
+    if (!payload.label) return;
+    CTIOS.pendingGraphNode = payload;
+    const alreadyOpen = wm.isOpen('graph');
+    wm.open('graph');
+    if (alreadyOpen) {
+      bus.emit('graph:pin', payload);
+    }
+  }
+
+  function appendToScratchpad(iocValue, iocType) {
+    const caseId = activeCaseId || 'INC-2026-01';
+    const labelMap = {
+      ipv4: 'IPv4',
+      domain: 'DOMAIN',
+      sha256: 'SHA-256',
+      apikey: 'API-KEY',
+      handle: 'HANDLE',
+      hexblob: 'HEX',
+      decoded: 'DECODED'
+    };
+    const tag = labelMap[String(iocType || '').toLowerCase()] || String(iocType || 'IOC').toUpperCase();
+    const line = '- [' + tag + '] ' + iocValue;
+
+    const storageKey =
+      'sentinel_os_' + String(caseId).toLowerCase().replace(/[^a-z0-9]/g, '_') + '_scratchpad';
+    const current = safeStorageGet(storageKey, '');
+    const next = current ? current.replace(/\s*$/, '') + '\n' + line + '\n' : line + '\n';
+    safeStorageSet(storageKey, next);
+
+    bus.emit('scratchpad:appended', { caseId: caseId, line: line, fullText: next });
+  }
+
+  function showPivotMenu(clientX, clientY, iocValue, iocType) {
+    hidePivotMenu();
+    if (!iocValue) return;
+
+    const type = iocType || classifyIocToken(iocValue);
+    const typeDisplay = {
+      ipv4: 'IPv4 Address',
+      domain: 'Domain',
+      sha256: 'SHA-256 Hash',
+      apikey: 'API Key / Token',
+      handle: 'Actor Handle',
+      hexblob: 'Hex Payload Blob',
+      winpath: 'Suspicious File Path'
+    }[type] || 'Indicator';
+
+    const actions = [
+      {
+        label: 'Copy to Clipboard',
+        kbd: 'COPY',
+        run: () => copyTextToClipboard(iocValue)
+      }
+    ];
+
+    if (type === 'ipv4' || type === 'domain' || type === 'sha256') {
+      actions.push({
+        label: 'Lookup in VirusTotal',
+        kbd: 'VT',
+        run: () => pivotToBrowser('virustotal', iocValue)
+      });
+    }
+    if (type === 'sha256') {
+      actions.push({
+        label: 'Analyze in Sandbox',
+        kbd: 'SANDBOX',
+        run: () => pivotToBrowser('sandbox', iocValue)
+      });
+    }
+    if (type === 'ipv4' || type === 'domain') {
+      actions.push({
+        label: 'Lookup in WHOIS / RDAP',
+        kbd: 'WHOIS',
+        run: () => pivotToBrowser('whois', iocValue)
+      });
+    }
+    if (type === 'ipv4') {
+      actions.push({
+        label: 'Plot on GeoIP Map',
+        kbd: 'MAP',
+        run: () => pivotToBrowser('geoip', iocValue)
+      });
+    }
+
+    if (type !== 'hexblob') {
+      actions.push({
+        label: 'Search Code / Paste',
+        kbd: 'CODE',
+        run: () => pivotToBrowser('codepaste', iocValue)
+      });
+    }
+
+    if (type === 'handle' || type === 'domain' || type === 'ipv4') {
+      actions.push({
+        label: 'Search Threat Forum',
+        kbd: 'FORUM',
+        run: () => pivotToBrowser('forum', iocValue)
+      });
+    }
+
+    actions.push({
+      label: 'Send to Decoder',
+      kbd: 'DECODE',
+      run: () => sendToDecoder(iocValue)
+    });
+
+    actions.push({
+      label: 'Pin to Intel Graph',
+      kbd: 'GRAPH',
+      run: () => pinToGraph(iocValue, mapIocTypeToGraphEntity(type))
+    });
+
+    actions.push({ sep: true });
+    actions.push({
+      label: 'Add to Scratchpad',
+      kbd: 'NOTES',
+      run: () => appendToScratchpad(iocValue, type)
+    });
+
+    const menu = document.createElement('div');
+    menu.className = 'ioc-pivot-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML =
+      '<div class="ioc-pivot-head">' +
+        '<span class="ioc-pivot-type">' + escapeHtml(typeDisplay) + '</span>' +
+        '<span class="ioc-pivot-val" title="' + escapeHtml(iocValue) + '">' + escapeHtml(iocValue) + '</span>' +
+      '</div>';
+
+    actions.forEach((act) => {
+      if (act.sep) {
+        const sep = document.createElement('div');
+        sep.className = 'ioc-pivot-sep';
+        menu.appendChild(sep);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ioc-pivot-item';
+      btn.setAttribute('role', 'menuitem');
+      btn.innerHTML =
+        '<span>' + escapeHtml(act.label) + '</span>' +
+        '<span class="ioc-pivot-kbd">' + escapeHtml(act.kbd) + '</span>';
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        hidePivotMenu();
+        act.run();
+      });
+      menu.appendChild(btn);
+    });
+
+    document.body.appendChild(menu);
+    activePivotMenuEl = menu;
+
+    // Clamp menu position inside viewport
+    const rect = menu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(clientX, window.innerWidth - rect.width - 8));
+    const top = Math.max(TOP_BAR_HEIGHT + 4, Math.min(clientY, window.innerHeight - rect.height - 8));
+    menu.style.left = Math.round(left) + 'px';
+    menu.style.top = Math.round(top) + 'px';
+  }
+
+  function bindIocPivotDelegation(rootEl) {
+    if (!rootEl) return;
+
+    function handleTokenTrigger(e) {
+      const tokenEl = e.target.closest('.ioc-token');
+      if (!tokenEl) return;
+      // If user is highlighting text to copy manually, don't hijack click
+      if (e.type === 'click') {
+        const sel = global.getSelection ? global.getSelection().toString() : '';
+        if (sel && sel.length > 0) return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      showPivotMenu(e.clientX, e.clientY, tokenEl.dataset.iocValue, tokenEl.dataset.iocType);
+    }
+
+    rootEl.addEventListener('click', handleTokenTrigger);
+    rootEl.addEventListener('contextmenu', handleTokenTrigger);
+  }
+
+  /* ------------------------------------------------------------------------
+     Universal Resizable Split Pane Helper (Pointer Events + Clamping)
+     ------------------------------------------------------------------------ */
+  function attachSplitter(opts) {
+    const handleEl = opts && opts.handleEl;
+    const targetEl = opts && opts.targetEl;
+    const containerEl = opts && opts.containerEl;
+    if (!handleEl || !targetEl || !containerEl) return null;
+
+    const direction = opts.direction === 'horizontal' ? 'horizontal' : 'vertical';
+    const side = opts.side === 'end' ? 'end' : 'start';
+    const minSize = typeof opts.minSize === 'number' ? opts.minSize : 140;
+    const minOppositeSize = typeof opts.minOppositeSize === 'number' ? opts.minOppositeSize : 180;
+    const isHorizontal = direction === 'horizontal';
+
+    function clampTargetSize(proposed) {
+      const rect = containerEl.getBoundingClientRect();
+      const total = isHorizontal ? rect.height : rect.width;
+      const handleSize = isHorizontal ? handleEl.offsetHeight : handleEl.offsetWidth;
+      const maxAllowed = Math.max(minSize, total - minOppositeSize - handleSize);
+      return Math.round(Math.max(minSize, Math.min(proposed, maxAllowed)));
+    }
+
+    function applySize(px) {
+      if (isHorizontal) {
+        targetEl.style.height = px + 'px';
+        targetEl.style.flexBasis = px + 'px';
+      } else {
+        targetEl.style.width = px + 'px';
+        targetEl.style.flexBasis = px + 'px';
+      }
+      if (typeof opts.onResize === 'function') {
+        opts.onResize(px);
+      }
+    }
+
+    function onPointerDown(e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const startPos = isHorizontal ? e.clientY : e.clientX;
+      const startSize = isHorizontal
+        ? targetEl.getBoundingClientRect().height
+        : targetEl.getBoundingClientRect().width;
+
+      handleEl.classList.add('is-dragging');
+      document.body.style.cursor = isHorizontal ? 'row-resize' : 'col-resize';
+      handleEl.setPointerCapture(e.pointerId);
+
+      function onPointerMove(moveEvent) {
+        const curPos = isHorizontal ? moveEvent.clientY : moveEvent.clientX;
+        const delta = curPos - startPos;
+        const proposed = side === 'end' ? startSize - delta : startSize + delta;
+        applySize(clampTargetSize(proposed));
+      }
+
+      function onPointerUp(upEvent) {
+        if (handleEl.hasPointerCapture(upEvent.pointerId)) {
+          handleEl.releasePointerCapture(upEvent.pointerId);
+        }
+        handleEl.classList.remove('is-dragging');
+        document.body.style.cursor = '';
+        handleEl.removeEventListener('pointermove', onPointerMove);
+        handleEl.removeEventListener('pointerup', onPointerUp);
+        handleEl.removeEventListener('pointercancel', onPointerUp);
+      }
+
+      handleEl.addEventListener('pointermove', onPointerMove);
+      handleEl.addEventListener('pointerup', onPointerUp);
+      handleEl.addEventListener('pointercancel', onPointerUp);
+    }
+
+    handleEl.addEventListener('pointerdown', onPointerDown);
+
+    return {
+      destroy() {
+        handleEl.removeEventListener('pointerdown', onPointerDown);
+      },
+      clamp() {
+        const current = isHorizontal
+          ? targetEl.getBoundingClientRect().height
+          : targetEl.getBoundingClientRect().width;
+        if (current > 0) {
+          applySize(clampTargetSize(current));
+        }
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------------
      App Registry Store & Notification Badges
      ------------------------------------------------------------------------ */
   const appMap = new Map();
   const appOrder = [];
   const appBadges = new Map();
-  let isInitialized = false;
 
   function registerApp(config) {
     if (!config || !config.id) {
@@ -141,6 +1024,16 @@
      SVG Icons for Window Chrome
      ------------------------------------------------------------------------ */
   const CHROME_ICONS = {
+    snapLeft:
+      '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3">' +
+      '<rect x="1.8" y="2" width="8.4" height="8" rx="1"/>' +
+      '<rect x="2.2" y="2.4" width="3.8" height="7.2" fill="currentColor" stroke="none"/>' +
+      '</svg>',
+    snapRight:
+      '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3">' +
+      '<rect x="1.8" y="2" width="8.4" height="8" rx="1"/>' +
+      '<rect x="6" y="2.4" width="3.8" height="7.2" fill="currentColor" stroke="none"/>' +
+      '</svg>',
     minimize:
       '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">' +
       '<line x1="2.5" y1="6.5" x2="9.5" y2="6.5"/>' +
@@ -167,7 +1060,7 @@
   };
 
   /* ------------------------------------------------------------------------
-     Window Manager (Strict Viewport Boundary Clamping)
+     Window Manager (Strict Viewport Clamping + Reset Layout)
      ------------------------------------------------------------------------ */
   const windows = new Map();
   let topZIndex = 100;
@@ -180,15 +1073,6 @@
   let dockEl = null;
   let clockEl = null;
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
   function getWorkspaceRect() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
@@ -200,11 +1084,6 @@
     };
   }
 
-  /**
-   * Strictly clamps any window rectangle inside the usable desktop area:
-   * - left >= 0 and left + width <= window.innerWidth
-   * - top >= TOP_BAR_HEIGHT and top + height <= window.innerHeight - DOCK_CLEARANCE
-   */
   function clampBounds(bounds, app) {
     const ws = getWorkspaceRect();
     const minW = Math.min(app ? app.minWidth : DEFAULT_MIN_WIDTH, ws.width);
@@ -275,30 +1154,41 @@
             '<p class="app-placeholder-purpose">' + escapeHtml(app.purpose) + '</p>' +
           '</div>' +
         '</div>' +
-        '<div class="app-placeholder-meta">' +
-          '<div class="app-meta-card">' +
-            '<div class="app-meta-label">Application ID</div>' +
-            '<div class="app-meta-value">' + escapeHtml(app.id) + '</div>' +
-          '</div>' +
-          '<div class="app-meta-card">' +
-            '<div class="app-meta-label">Subsystem</div>' +
-            '<div class="app-meta-value">' + escapeHtml(app.subsystem) + '</div>' +
-          '</div>' +
-          '<div class="app-meta-card">' +
-            '<div class="app-meta-label">Case Binding</div>' +
-            '<div class="app-meta-value">INC-2026-01</div>' +
-          '</div>' +
-          '<div class="app-meta-card">' +
-            '<div class="app-meta-label">Status</div>' +
-            '<div class="app-meta-value">Module initialized</div>' +
-          '</div>' +
-        '</div>' +
         '<div class="app-placeholder-status">' +
           '<span class="app-status-badge"><span class="app-status-dot"></span>Module ready</span>' +
           '<span>SENTINEL-WM // ' + escapeHtml(app.id.toUpperCase()) + '</span>' +
         '</div>' +
       '</div>'
     );
+  }
+
+  function createWindowApi(app, winEl) {
+    return {
+      appId: app.id,
+      close: () => wm.close(app.id),
+      minimize: () => wm.minimize(app.id),
+      toggleMaximize: () => wm.toggleMaximize(app.id),
+      focus: () => wm.focus(app.id),
+      setTitle: (newTitle) => {
+        const titleNode = winEl.querySelector('.window-title-text');
+        if (titleNode) titleNode.textContent = newTitle;
+      }
+    };
+  }
+
+  function mountAppContent(app, winEl) {
+    const bodyEl = winEl.querySelector('.window-body');
+    if (!bodyEl) return;
+    bodyEl.innerHTML = '';
+    const winApi = createWindowApi(app, winEl);
+    if (app.render) {
+      const result = app.render(bodyEl, winApi);
+      if (typeof result === 'string') {
+        bodyEl.innerHTML = result;
+      }
+    } else {
+      bodyEl.innerHTML = renderDefaultPlaceholder(app);
+    }
   }
 
   function focusTopRemainingWindow(excludeAppId) {
@@ -330,7 +1220,7 @@
       let startLeft = winState.bounds.left;
       let startTop = winState.bounds.top;
       let hasMoved = false;
-      let startedMaximized = winState.maximized;
+      let startedDocked = winState.maximized || Boolean(winState.snapped);
 
       titlebarEl.setPointerCapture(e.pointerId);
 
@@ -346,17 +1236,18 @@
           hasMoved = true;
           winState.el.classList.add('is-interacting');
 
-          // Smoothly unmaximize when dragging a maximized window
-          if (startedMaximized && winState.restoreBounds) {
+          if (startedDocked && winState.restoreBounds) {
             const restoredW = winState.restoreBounds.width;
             const restoredH = winState.restoreBounds.height;
-            const ratioX = Math.max(0.1, Math.min(0.9, startX / Math.max(1, window.innerWidth)));
+            const ratioX = Math.max(0.1, Math.min(0.9, (startX - winState.bounds.left) / Math.max(1, winState.bounds.width)));
             const newLeft = moveEvent.clientX - restoredW * ratioX;
             const newTop = TOP_BAR_HEIGHT;
 
             winState.maximized = false;
-            winState.el.classList.remove('is-maximized');
+            winState.snapped = null;
+            winState.el.classList.remove('is-maximized', 'is-snapped');
             updateMaximizeButton(winState);
+            updateSnapButtons(winState);
 
             const clamped = clampBounds(
               { left: newLeft, top: newTop, width: restoredW, height: restoredH },
@@ -366,7 +1257,7 @@
 
             startLeft = clamped.left - dx;
             startTop = clamped.top - dy;
-            startedMaximized = false;
+            startedDocked = false;
           }
         }
 
@@ -470,6 +1361,32 @@
     }
   }
 
+  function updateSnapButtons(winState) {
+    const leftBtn = winState.el.querySelector('.btn-snap-left');
+    const rightBtn = winState.el.querySelector('.btn-snap-right');
+    if (leftBtn) leftBtn.classList.toggle('is-active', winState.snapped === 'left');
+    if (rightBtn) rightBtn.classList.toggle('is-active', winState.snapped === 'right');
+  }
+
+  function getSnapRect(side) {
+    const ws = getWorkspaceRect();
+    const halfW = Math.floor(ws.width / 2);
+    if (side === 'right') {
+      return {
+        left: halfW,
+        top: ws.top,
+        width: ws.width - halfW,
+        height: ws.height
+      };
+    }
+    return {
+      left: 0,
+      top: ws.top,
+      width: halfW,
+      height: ws.height
+    };
+  }
+
   const wm = {
     open(appId) {
       const app = getApp(appId);
@@ -505,6 +1422,8 @@
             '<span class="window-title-tag">// ' + escapeHtml(app.id) + '</span>' +
           '</div>' +
           '<div class="window-controls">' +
+            '<button type="button" class="window-ctrl-btn btn-snap-left" title="Snap Left Half" aria-label="Snap window to left half">' + CHROME_ICONS.snapLeft + '</button>' +
+            '<button type="button" class="window-ctrl-btn btn-snap-right" title="Snap Right Half" aria-label="Snap window to right half">' + CHROME_ICONS.snapRight + '</button>' +
             '<button type="button" class="window-ctrl-btn btn-minimize" title="Minimize" aria-label="Minimize window">' + CHROME_ICONS.minimize + '</button>' +
             '<button type="button" class="window-ctrl-btn btn-maximize" title="Maximize" aria-label="Maximize window">' + CHROME_ICONS.maximize + '</button>' +
             '<button type="button" class="window-ctrl-btn btn-close" title="Close" aria-label="Close window">' + CHROME_ICONS.close + '</button>' +
@@ -520,35 +1439,15 @@
         restoreBounds: null,
         minimized: false,
         maximized: false,
+        snapped: null,
         zIndex: ++topZIndex
       };
 
       applyWindowBounds(winState, bounds);
       winEl.style.zIndex = String(winState.zIndex);
 
-      const bodyEl = winEl.querySelector('.window-body');
-      const winApi = {
-        appId: app.id,
-        close: () => wm.close(app.id),
-        minimize: () => wm.minimize(app.id),
-        toggleMaximize: () => wm.toggleMaximize(app.id),
-        focus: () => wm.focus(app.id),
-        setTitle: (newTitle) => {
-          const titleNode = winEl.querySelector('.window-title-text');
-          if (titleNode) titleNode.textContent = newTitle;
-        }
-      };
+      mountAppContent(app, winEl);
 
-      if (app.render) {
-        const result = app.render(bodyEl, winApi);
-        if (typeof result === 'string') {
-          bodyEl.innerHTML = result;
-        }
-      } else {
-        bodyEl.innerHTML = renderDefaultPlaceholder(app);
-      }
-
-      // Focus immediately on any click inside the window (capture phase)
       winEl.addEventListener(
         'pointerdown',
         () => {
@@ -559,7 +1458,16 @@
         true
       );
 
-      // Control buttons
+      winEl.querySelector('.btn-snap-left').addEventListener('click', (e) => {
+        e.stopPropagation();
+        wm.snapWindow(app.id, 'left');
+      });
+
+      winEl.querySelector('.btn-snap-right').addEventListener('click', (e) => {
+        e.stopPropagation();
+        wm.snapWindow(app.id, 'right');
+      });
+
       winEl.querySelector('.btn-minimize').addEventListener('click', (e) => {
         e.stopPropagation();
         wm.minimize(app.id);
@@ -588,6 +1496,51 @@
       this.focus(app.id);
       bus.emit('window:opened', { appId: app.id });
       return winState;
+    },
+
+    resetLayout() {
+      hidePivotMenu();
+      cascadeIndex = 0;
+
+      const openList = Array.from(windows.values()).sort((a, b) => a.zIndex - b.zIndex);
+      if (openList.length === 0) return;
+
+      openList.forEach((winState) => {
+        const app = getApp(winState.appId);
+        if (!app) return;
+        winState.minimized = false;
+        winState.maximized = false;
+        winState.snapped = null;
+        winState.restoreBounds = null;
+        winState.el.classList.remove('is-minimized', 'is-maximized', 'is-snapped');
+        updateMaximizeButton(winState);
+        updateSnapButtons(winState);
+
+        const freshBounds = computeInitialBounds(app);
+        applyWindowBounds(winState, freshBounds);
+      });
+
+      const topWin = openList[openList.length - 1];
+      if (topWin) {
+        this.focus(topWin.appId);
+      }
+      syncDockState();
+      bus.emit('layout:reset', { count: openList.length });
+    },
+
+    reRenderAll() {
+      windows.forEach((winState, appId) => {
+        const app = getApp(appId);
+        if (!app) return;
+        if (app.onClose) {
+          try {
+            app.onClose();
+          } catch (err) {
+            console.error('[CTIOS.wm] Error in onClose during reRender for "' + appId + '":', err);
+          }
+        }
+        mountAppContent(app, winState.el);
+      });
     },
 
     close(appId) {
@@ -657,7 +1610,12 @@
       }
 
       if (!winState.maximized) {
-        winState.restoreBounds = Object.assign({}, winState.bounds);
+        if (!winState.snapped) {
+          winState.restoreBounds = Object.assign({}, winState.bounds);
+        }
+        winState.snapped = null;
+        winState.el.classList.remove('is-snapped');
+        updateSnapButtons(winState);
         winState.maximized = true;
         winState.el.classList.add('is-maximized');
         applyWindowBounds(winState, getWorkspaceRect());
@@ -674,6 +1632,42 @@
         this.focus(appId);
         bus.emit('window:unmaximized', { appId: appId });
       }
+    },
+
+    snapWindow(appId, side) {
+      const winState = windows.get(appId);
+      if (!winState || (side !== 'left' && side !== 'right')) return;
+
+      if (winState.minimized) {
+        this.restore(appId);
+      }
+
+      const app = getApp(appId);
+      if (winState.snapped === side) {
+        // Toggle off snap -> restore previous bounds
+        winState.snapped = null;
+        winState.el.classList.remove('is-snapped');
+        const target = winState.restoreBounds || computeInitialBounds(app);
+        applyWindowBounds(winState, clampBounds(target, app));
+        updateSnapButtons(winState);
+        this.focus(appId);
+        bus.emit('window:snapped', { appId: appId, side: null });
+        return;
+      }
+
+      if (!winState.maximized && !winState.snapped) {
+        winState.restoreBounds = Object.assign({}, winState.bounds);
+      }
+      winState.maximized = false;
+      winState.el.classList.remove('is-maximized');
+      updateMaximizeButton(winState);
+
+      winState.snapped = side;
+      winState.el.classList.add('is-snapped');
+      applyWindowBounds(winState, getSnapRect(side));
+      updateSnapButtons(winState);
+      this.focus(appId);
+      bus.emit('window:snapped', { appId: appId, side: side });
     },
 
     focus(appId) {
@@ -729,24 +1723,307 @@
 
     isOpen(appId) {
       return windows.has(appId);
+    },
+
+    minimizeAll() {
+      windows.forEach((winState, appId) => {
+        if (!winState.minimized) {
+          this.minimize(appId);
+        }
+      });
     }
   };
 
   /* ------------------------------------------------------------------------
-     Desktop Icons & Bottom Dock Rendering
+     Desktop Icons (Grid-Snapped, Draggable, Multi-Select & Persisted),
+     Rubber-Band Marquee Selection & Desktop Right-Click Context Menu
      ------------------------------------------------------------------------ */
+  let desktopIconPositions = {};
+  let activeDesktopMenuEl = null;
+  let suppressDesktopIconClickUntil = 0;
+
+  function loadSavedIconPositions() {
+    const raw = safeStorageGet(ICON_POSITIONS_STORAGE_KEY, '');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveIconPositions() {
+    safeStorageSet(ICON_POSITIONS_STORAGE_KEY, JSON.stringify(desktopIconPositions));
+  }
+
+  function clearSavedIconPositions() {
+    desktopIconPositions = {};
+    try {
+      global.localStorage.removeItem(ICON_POSITIONS_STORAGE_KEY);
+    } catch (_) {
+      safeStorageSet(ICON_POSITIONS_STORAGE_KEY, '{}');
+    }
+  }
+
+  function getDesktopIconAreaSize() {
+    const ws = getWorkspaceRect();
+    return {
+      width: Math.max(ICON_CELL_W + ICON_GRID_OFFSET_X, ws.width),
+      height: Math.max(ICON_CELL_H + ICON_GRID_OFFSET_Y, ws.height)
+    };
+  }
+
+  function getDesktopGridLimits() {
+    const area = getDesktopIconAreaSize();
+    const maxCols = Math.max(1, Math.floor((area.width - ICON_GRID_OFFSET_X) / ICON_CELL_W));
+    const maxRows = Math.max(1, Math.floor((area.height - ICON_GRID_OFFSET_Y) / ICON_CELL_H));
+    const maxX = Math.max(ICON_GRID_OFFSET_X, area.width - ICON_W - 8);
+    const maxY = Math.max(ICON_GRID_OFFSET_Y, area.height - ICON_H - 8);
+    return { maxCols: maxCols, maxRows: maxRows, maxX: maxX, maxY: maxY };
+  }
+
+  function gridCellToXY(col, row) {
+    return {
+      x: ICON_GRID_OFFSET_X + col * ICON_CELL_W,
+      y: ICON_GRID_OFFSET_Y + row * ICON_CELL_H
+    };
+  }
+
+  function cellKey(col, row) {
+    return col + ':' + row;
+  }
+
+  function snapXYToNearestFreeCell(rawX, rawY, occupiedSet) {
+    const lim = getDesktopGridLimits();
+    const baseCol = Math.max(
+      0,
+      Math.min(lim.maxCols - 1, Math.round((rawX - ICON_GRID_OFFSET_X) / ICON_CELL_W))
+    );
+    const baseRow = Math.max(
+      0,
+      Math.min(lim.maxRows - 1, Math.round((rawY - ICON_GRID_OFFSET_Y) / ICON_CELL_H))
+    );
+
+    if (!occupiedSet.has(cellKey(baseCol, baseRow))) {
+      occupiedSet.add(cellKey(baseCol, baseRow));
+      return gridCellToXY(baseCol, baseRow);
+    }
+
+    // Spiral search for nearest unoccupied grid cell
+    const maxRadius = Math.max(lim.maxCols, lim.maxRows);
+    for (let r = 1; r <= maxRadius; r += 1) {
+      for (let dc = -r; dc <= r; dc += 1) {
+        for (let dr = -r; dr <= r; dr += 1) {
+          if (Math.abs(dc) !== r && Math.abs(dr) !== r) continue;
+          const c = baseCol + dc;
+          const row = baseRow + dr;
+          if (c < 0 || c >= lim.maxCols || row < 0 || row >= lim.maxRows) continue;
+          const key = cellKey(c, row);
+          if (!occupiedSet.has(key)) {
+            occupiedSet.add(key);
+            return gridCellToXY(c, row);
+          }
+        }
+      }
+    }
+
+    return gridCellToXY(baseCol, baseRow);
+  }
+
+  function computeDefaultIconPositionMap(apps) {
+    const lim = getDesktopGridLimits();
+    const result = {};
+    apps.forEach((app, idx) => {
+      const col = Math.floor(idx / lim.maxRows);
+      const row = idx % lim.maxRows;
+      const clampedCol = Math.min(col, lim.maxCols - 1);
+      result[app.id] = gridCellToXY(clampedCol, row);
+    });
+    return result;
+  }
+
+  function applyDesktopIconPositionsToDom() {
+    if (!desktopIconsEl) return;
+    desktopIconsEl.querySelectorAll('.desktop-icon').forEach((btn) => {
+      const pos = desktopIconPositions[btn.dataset.appId];
+      if (pos) {
+        btn.style.left = Math.round(pos.x) + 'px';
+        btn.style.top = Math.round(pos.y) + 'px';
+      }
+    });
+  }
+
+  function clampAllDesktopIconsToViewport() {
+    if (!desktopIconsEl) return;
+    const apps = getAllApps();
+    const occupied = new Set();
+    let changed = false;
+    const lim = getDesktopGridLimits();
+
+    apps.forEach((app) => {
+      const cur = desktopIconPositions[app.id];
+      if (!cur) return;
+      const outOfBounds =
+        cur.x < 4 || cur.y < 4 || cur.x > lim.maxX || cur.y > lim.maxY;
+      if (outOfBounds) {
+        desktopIconPositions[app.id] = snapXYToNearestFreeCell(cur.x, cur.y, occupied);
+        changed = true;
+      } else {
+        const c = Math.max(0, Math.round((cur.x - ICON_GRID_OFFSET_X) / ICON_CELL_W));
+        const r = Math.max(0, Math.round((cur.y - ICON_GRID_OFFSET_Y) / ICON_CELL_H));
+        occupied.add(cellKey(c, r));
+      }
+    });
+
+    if (changed) {
+      applyDesktopIconPositionsToDom();
+    }
+  }
+
+  function autoArrangeDesktopIcons() {
+    clearSavedIconPositions();
+    desktopIconPositions = computeDefaultIconPositionMap(getAllApps());
+    applyDesktopIconPositionsToDom();
+    clearDesktopIconSelection();
+  }
+
+  function setDesktopIconSelected(btn, selected) {
+    if (!btn) return;
+    btn.classList.toggle('selected', Boolean(selected));
+    btn.classList.toggle('is-selected', Boolean(selected));
+  }
+
   function clearDesktopIconSelection() {
     if (!desktopIconsEl) return;
-    desktopIconsEl.querySelectorAll('.desktop-icon.is-selected').forEach((btn) => {
-      btn.classList.remove('is-selected');
+    desktopIconsEl.querySelectorAll('.desktop-icon.selected, .desktop-icon.is-selected').forEach((btn) => {
+      btn.classList.remove('selected', 'is-selected');
     });
+  }
+
+  function getSelectedDesktopIconIds() {
+    if (!desktopIconsEl) return [];
+    return Array.from(desktopIconsEl.querySelectorAll('.desktop-icon.selected')).map(
+      (btn) => btn.dataset.appId
+    );
+  }
+
+  function isEditableElement(el) {
+    if (!el) return false;
+    const tag = el.tagName ? el.tagName.toLowerCase() : '';
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(el.isContentEditable);
+  }
+
+  function hideDesktopContextMenu() {
+    if (activeDesktopMenuEl) {
+      activeDesktopMenuEl.remove();
+      activeDesktopMenuEl = null;
+    }
+  }
+
+  function showDesktopContextMenu(clientX, clientY) {
+    hideDesktopContextMenu();
+    hidePivotMenu();
+
+    const menu = document.createElement('div');
+    menu.className = 'desktop-context-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Desktop Workspace Menu');
+
+    const actions = [
+      {
+        label: 'Auto-Arrange Icons',
+        kbd: 'Grid',
+        run: () => autoArrangeDesktopIcons()
+      },
+      {
+        label: 'Reset Window Layout',
+        kbd: 'Cascade',
+        run: () => wm.resetLayout()
+      },
+      { sep: true },
+      {
+        label: 'Open Command Palette',
+        kbd: 'Ctrl+K',
+        run: () => openCommandPalette()
+      },
+      {
+        label: 'Toggle Hardcore Mode',
+        kbd: hardcoreMode ? 'ON' : 'OFF',
+        kbdClass: hardcoreMode ? 'is-hc-on' : '',
+        run: () => toggleHardcoreMode()
+      },
+      { sep: true },
+      {
+        label: 'Minimize All Windows',
+        kbd: 'Desktop',
+        run: () => wm.minimizeAll()
+      }
+    ];
+
+    const head = document.createElement('div');
+    head.className = 'desktop-context-head';
+    head.textContent = 'DESKTOP // WORKSPACE';
+    menu.appendChild(head);
+
+    actions.forEach((act) => {
+      if (act.sep) {
+        const sep = document.createElement('div');
+        sep.className = 'desktop-context-sep';
+        menu.appendChild(sep);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'desktop-context-item';
+      btn.setAttribute('role', 'menuitem');
+      btn.innerHTML =
+        '<span>' + escapeHtml(act.label) + '</span>' +
+        '<span class="desktop-context-kbd' + (act.kbdClass ? ' ' + act.kbdClass : '') + '">' +
+          escapeHtml(act.kbd) +
+        '</span>';
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        hideDesktopContextMenu();
+        act.run();
+      });
+      menu.appendChild(btn);
+    });
+
+    menu.style.left = '-9999px';
+    menu.style.top = '-9999px';
+    document.body.appendChild(menu);
+
+    const rect = menu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(clientX, window.innerWidth - rect.width - 8));
+    const top = Math.max(TOP_BAR_HEIGHT + 4, Math.min(clientY, window.innerHeight - rect.height - 8));
+    menu.style.left = Math.round(left) + 'px';
+    menu.style.top = Math.round(top) + 'px';
+
+    activeDesktopMenuEl = menu;
   }
 
   function renderDesktopIcons() {
     if (!desktopIconsEl) return;
     desktopIconsEl.innerHTML = '';
 
-    getAllApps().forEach((app) => {
+    const apps = getAllApps();
+    const defaults = computeDefaultIconPositionMap(apps);
+    const saved = loadSavedIconPositions();
+    const occupied = new Set();
+
+    desktopIconPositions = {};
+    apps.forEach((app) => {
+      const s = saved[app.id];
+      if (s && typeof s.x === 'number' && typeof s.y === 'number') {
+        desktopIconPositions[app.id] = snapXYToNearestFreeCell(s.x, s.y, occupied);
+      } else {
+        const def = defaults[app.id];
+        desktopIconPositions[app.id] = snapXYToNearestFreeCell(def.x, def.y, occupied);
+      }
+    });
+
+    apps.forEach((app) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'desktop-icon';
@@ -756,10 +2033,105 @@
         '<span class="desktop-icon-glyph" aria-hidden="true">' + app.icon + '</span>' +
         '<span class="desktop-icon-label">' + escapeHtml(app.shortName) + '</span>';
 
+      const pos = desktopIconPositions[app.id];
+      btn.style.left = Math.round(pos.x) + 'px';
+      btn.style.top = Math.round(pos.y) + 'px';
+
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        hideDesktopContextMenu();
+        hidePivotMenu();
+
+        if (e.ctrlKey || e.metaKey) {
+          const isNowSelected = !btn.classList.contains('selected');
+          setDesktopIconSelected(btn, isNowSelected);
+          suppressDesktopIconClickUntil = Date.now() + 300;
+          return;
+        }
+
+        if (!btn.classList.contains('selected')) {
+          clearDesktopIconSelection();
+          setDesktopIconSelected(btn, true);
+        }
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const selectedIds = getSelectedDesktopIconIds();
+        const movingIds = selectedIds.length > 0 ? selectedIds : [app.id];
+        const movingEntries = movingIds
+          .map((id) => {
+            const el = desktopIconsEl.querySelector('.desktop-icon[data-app-id="' + id + '"]');
+            const p = desktopIconPositions[id];
+            return el && p ? { id: id, el: el, origX: p.x, origY: p.y } : null;
+          })
+          .filter(Boolean);
+
+        let isDragging = false;
+        const lim = getDesktopGridLimits();
+
+        const onPointerMove = (moveEv) => {
+          const dx = moveEv.clientX - startX;
+          const dy = moveEv.clientY - startY;
+
+          if (!isDragging && Math.hypot(dx, dy) >= ICON_DRAG_THRESHOLD) {
+            isDragging = true;
+            movingEntries.forEach((entry) => entry.el.classList.add('is-dragging'));
+          }
+          if (!isDragging) return;
+
+          movingEntries.forEach((entry) => {
+            const nx = Math.max(4, Math.min(lim.maxX, entry.origX + dx));
+            const ny = Math.max(4, Math.min(lim.maxY, entry.origY + dy));
+            entry.el.style.left = Math.round(nx) + 'px';
+            entry.el.style.top = Math.round(ny) + 'px';
+          });
+        };
+
+        const finishDrag = (endEv) => {
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', finishDrag);
+          window.removeEventListener('pointercancel', finishDrag);
+
+          if (!isDragging) return;
+
+          suppressDesktopIconClickUntil = Date.now() + 260;
+          const dx = endEv.clientX - startX;
+          const dy = endEv.clientY - startY;
+          const movingSet = new Set(movingEntries.map((m) => m.id));
+          const occ = new Set();
+
+          // Mark cells of stationary icons as occupied
+          Object.keys(desktopIconPositions).forEach((id) => {
+            if (movingSet.has(id)) return;
+            const p = desktopIconPositions[id];
+            const c = Math.max(0, Math.round((p.x - ICON_GRID_OFFSET_X) / ICON_CELL_W));
+            const r = Math.max(0, Math.round((p.y - ICON_GRID_OFFSET_Y) / ICON_CELL_H));
+            occ.add(cellKey(c, r));
+          });
+
+          movingEntries.forEach((entry) => {
+            entry.el.classList.remove('is-dragging');
+            const snapped = snapXYToNearestFreeCell(entry.origX + dx, entry.origY + dy, occ);
+            desktopIconPositions[entry.id] = snapped;
+            entry.el.style.left = Math.round(snapped.x) + 'px';
+            entry.el.style.top = Math.round(snapped.y) + 'px';
+          });
+
+          saveIconPositions();
+        };
+
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', finishDrag);
+        window.addEventListener('pointercancel', finishDrag);
+      });
+
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (Date.now() < suppressDesktopIconClickUntil) return;
+        if (e.ctrlKey || e.metaKey) return;
         clearDesktopIconSelection();
-        btn.classList.add('is-selected');
+        setDesktopIconSelected(btn, true);
         wm.open(app.id);
       });
 
@@ -767,6 +2139,110 @@
     });
 
     syncBadges();
+  }
+
+  function isEmptyDesktopTarget(target) {
+    if (!target || !desktopEl) return false;
+    if (
+      target.closest('.os-window') ||
+      target.closest('.topbar') ||
+      target.closest('.dock-container') ||
+      target.closest('.desktop-icon') ||
+      target.closest('.desktop-context-menu') ||
+      target.closest('.ioc-pivot-menu') ||
+      target.closest('.cmd-palette-backdrop') ||
+      target.closest('.os-toast-container')
+    ) {
+      return false;
+    }
+    return target === desktopEl || target === windowLayerEl || target === desktopIconsEl || desktopEl.contains(target);
+  }
+
+  function setupDesktopInteractions() {
+    if (!desktopEl) return;
+
+    // 1. Marquee / Rubber-Band Selection on empty desktop wallpaper
+    desktopEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (!isEmptyDesktopTarget(e.target)) return;
+
+      hideDesktopContextMenu();
+      hidePivotMenu();
+
+      // Blur focused inputs inside background windows so Enter/Escape operate on desktop selection
+      if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        clearDesktopIconSelection();
+      }
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let marqueeEl = null;
+      let active = false;
+
+      const onMove = (moveEv) => {
+        const dx = moveEv.clientX - startX;
+        const dy = moveEv.clientY - startY;
+
+        if (!active && Math.hypot(dx, dy) >= 4) {
+          active = true;
+          marqueeEl = document.createElement('div');
+          marqueeEl.className = 'desktop-marquee';
+          marqueeEl.setAttribute('aria-hidden', 'true');
+          document.body.appendChild(marqueeEl);
+        }
+        if (!active || !marqueeEl) return;
+
+        const minY = TOP_BAR_HEIGHT;
+        const maxY = Math.max(minY, window.innerHeight - DOCK_CLEARANCE);
+        const curX = Math.max(0, Math.min(window.innerWidth, moveEv.clientX));
+        const curY = Math.max(minY, Math.min(maxY, moveEv.clientY));
+        const clampedStartY = Math.max(minY, Math.min(maxY, startY));
+
+        const left = Math.min(startX, curX);
+        const top = Math.min(clampedStartY, curY);
+        const right = Math.max(startX, curX);
+        const bottom = Math.max(clampedStartY, curY);
+
+        marqueeEl.style.left = Math.round(left) + 'px';
+        marqueeEl.style.top = Math.round(top) + 'px';
+        marqueeEl.style.width = Math.max(1, Math.round(right - left)) + 'px';
+        marqueeEl.style.height = Math.max(1, Math.round(bottom - top)) + 'px';
+
+        if (desktopIconsEl) {
+          desktopIconsEl.querySelectorAll('.desktop-icon').forEach((iconBtn) => {
+            const r = iconBtn.getBoundingClientRect();
+            const intersects =
+              r.left < right && r.right > left && r.top < bottom && r.bottom > top;
+            setDesktopIconSelected(iconBtn, intersects);
+          });
+        }
+      };
+
+      const onEnd = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onEnd);
+        window.removeEventListener('pointercancel', onEnd);
+        if (marqueeEl) {
+          marqueeEl.remove();
+          marqueeEl = null;
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onEnd);
+      window.addEventListener('pointercancel', onEnd);
+    });
+
+    // 2. Desktop Right-Click Context Menu on empty wallpaper
+    desktopEl.addEventListener('contextmenu', (e) => {
+      if (!isEmptyDesktopTarget(e.target)) return;
+      e.preventDefault();
+      showDesktopContextMenu(e.clientX, e.clientY);
+    });
   }
 
   function renderDock() {
@@ -829,10 +2305,15 @@
      Viewport Resize Handling & Initialization
      ------------------------------------------------------------------------ */
   function handleViewportResize() {
+    hidePivotMenu();
+    hideDesktopContextMenu();
+    clampAllDesktopIconsToViewport();
     const ws = getWorkspaceRect();
     windows.forEach((winState) => {
       if (winState.maximized) {
         applyWindowBounds(winState, ws);
+      } else if (winState.snapped) {
+        applyWindowBounds(winState, getSnapRect(winState.snapped));
       } else {
         applyWindowBounds(winState, clampBounds(winState.bounds, getApp(winState.appId)));
       }
@@ -847,6 +2328,21 @@
     windowLayerEl = document.getElementById('window-layer');
     dockEl = document.getElementById('dock');
     clockEl = document.getElementById('topbar-clock');
+    caseSwitcherEl = document.getElementById('case-switcher');
+    resetLayoutBtnEl = document.getElementById('topbar-reset-layout');
+
+    renderCaseSwitcher();
+    if (caseSwitcherEl) {
+      caseSwitcherEl.addEventListener('change', (e) => {
+        setActiveCase(e.target.value);
+      });
+    }
+
+    if (resetLayoutBtnEl) {
+      resetLayoutBtnEl.addEventListener('click', () => {
+        wm.resetLayout();
+      });
+    }
 
     renderDesktopIcons();
     renderDock();
@@ -856,31 +2352,370 @@
     updateClock();
     window.setInterval(updateClock, 1000);
 
-    if (desktopEl) {
-      desktopEl.addEventListener('pointerdown', (e) => {
-        if (e.target === desktopEl || e.target === windowLayerEl) {
+    setupDesktopInteractions();
+
+    // Dismiss global pivot & desktop context menus on outside click
+    document.addEventListener('pointerdown', (e) => {
+      if (activePivotMenuEl && !activePivotMenuEl.contains(e.target)) {
+        hidePivotMenu();
+      }
+      if (activeDesktopMenuEl && !activeDesktopMenuEl.contains(e.target)) {
+        hideDesktopContextMenu();
+      }
+    });
+
+    hardcoreToggleEl = document.getElementById('topbar-hardcore-toggle');
+    if (hardcoreToggleEl) {
+      hardcoreToggleEl.addEventListener('click', () => toggleHardcoreMode());
+    }
+    syncHardcoreUi();
+
+    const cmdBtn = document.getElementById('topbar-cmd-palette');
+    if (cmdBtn) {
+      cmdBtn.addEventListener('click', () => openCommandPalette());
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (activeCmdPaletteEl) {
+          closeCommandPalette();
+        } else {
+          openCommandPalette();
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (activeCmdPaletteEl) {
+          closeCommandPalette();
+          return;
+        }
+        if (activeDesktopMenuEl) {
+          hideDesktopContextMenu();
+          return;
+        }
+        if (activePivotMenuEl) {
+          hidePivotMenu();
+          return;
+        }
+        if (getSelectedDesktopIconIds().length > 0) {
           clearDesktopIconSelection();
         }
-      });
-    }
+        return;
+      }
+      if (e.key === 'Enter' && !activeCmdPaletteEl && !activeDesktopMenuEl && !activePivotMenuEl) {
+        if (isEditableElement(document.activeElement)) return;
+        if (document.activeElement && document.activeElement.closest('.os-window')) return;
+        const selectedIds = getSelectedDesktopIconIds();
+        if (selectedIds.length > 0) {
+          e.preventDefault();
+          selectedIds.forEach((appId) => wm.open(appId));
+          clearDesktopIconSelection();
+        }
+      }
+    });
 
     window.addEventListener('resize', handleViewportResize);
 
     isInitialized = true;
-    bus.emit('os:ready', { apps: getAllApps() });
+    bus.emit('os:ready', { apps: getAllApps(), activeCaseId: activeCaseId });
+  }
+
+  /* ------------------------------------------------------------------------
+     Command Palette Modal (Ctrl + K / Cmd + K)
+     ------------------------------------------------------------------------ */
+  let activeCmdPaletteEl = null;
+
+  function closeCommandPalette() {
+    if (activeCmdPaletteEl) {
+      activeCmdPaletteEl.remove();
+      activeCmdPaletteEl = null;
+    }
+  }
+
+  function buildCommandPaletteItems(queryRaw) {
+    const q = String(queryRaw || '').trim();
+    const qLower = q.toLowerCase();
+    const items = [];
+
+    // 1. Direct IOC / Quick Lookup Actions when user types an indicator or query
+    if (q.length >= 3) {
+      const looksIpv4 = /^(?:\d{1,3}(?:\.|\[\.\])){3}\d{1,3}$/.test(q);
+      const looksHash = /^[a-fA-F0-9]{64}$/.test(q);
+      const looksDomain = /[a-zA-Z0-9-]+\.(?:com|net|org|eu|top|xyz|info|io|ru|cz|de|uk|kz|md|ro|sg|ee|bg|rs|dev)/i.test(q);
+
+      if (looksIpv4 || looksHash || looksDomain) {
+        items.push({
+          title: 'Lookup "' + q + '" in VirusTotal',
+          sub: 'Open OSINT Browser -> VirusTotal',
+          tag: 'IOC · VT',
+          run: () => pivotToBrowser('virustotal', q)
+        });
+      }
+      if (looksIpv4) {
+        items.push({
+          title: 'Plot "' + q + '" on GeoIP Map',
+          sub: 'Open OSINT Browser -> GeoIP Map',
+          tag: 'IOC · MAP',
+          run: () => pivotToBrowser('geoip', q)
+        });
+      }
+      if (looksHash) {
+        items.push({
+          title: 'Analyze "' + q.slice(0, 16) + '..." in Malware Sandbox',
+          sub: 'Open OSINT Browser -> Malware Sandbox',
+          tag: 'IOC · SANDBOX',
+          run: () => pivotToBrowser('sandbox', q)
+        });
+      }
+      if (looksIpv4 || looksDomain) {
+        items.push({
+          title: 'Lookup "' + q + '" in WHOIS / RDAP',
+          sub: 'Open OSINT Browser -> WHOIS / RDAP',
+          tag: 'IOC · WHOIS',
+          run: () => pivotToBrowser('whois', q)
+        });
+      }
+      if (looksIpv4 || looksHash || looksDomain || q.length >= 16) {
+        items.push({
+          title: 'Send "' + (q.length > 36 ? q.slice(0, 36) + '...' : q) + '" to Decoder',
+          sub: 'Open Decoder (CyberChef Lite) with input',
+          tag: 'DECODE',
+          run: () => sendToDecoder(q)
+        });
+        items.push({
+          title: 'Pin "' + (q.length > 36 ? q.slice(0, 36) + '...' : q) + '" to Intel Graph',
+          sub: 'Add entity node to active case graph',
+          tag: 'GRAPH',
+          run: () => pinToGraph(q, mapIocTypeToGraphEntity(classifyIocToken(q)))
+        });
+      }
+    }
+
+    // 2. Applications
+    getAllApps().forEach((app) => {
+      const hay = (app.name + ' ' + app.id + ' ' + app.purpose).toLowerCase();
+      if (!qLower || hay.indexOf(qLower) !== -1) {
+        items.push({
+          title: 'Open ' + app.name,
+          sub: app.purpose,
+          tag: 'APP',
+          run: () => wm.open(app.id)
+        });
+      }
+    });
+
+    // 3. Switch Cases
+    getAllCases().forEach((c) => {
+      const hay = (c.caseId + ' ' + c.title + ' ' + (c.difficulty || '') + ' ' + (c.shortLabel || '')).toLowerCase();
+      if (!qLower || hay.indexOf(qLower) !== -1) {
+        items.push({
+          title: 'Switch Case: ' + c.caseId,
+          sub: c.title + ' (' + (c.difficulty || 'Active') + ')' + (c.caseId === activeCaseId ? ' · Current' : ''),
+          tag: 'CASE',
+          run: () => setActiveCase(c.caseId)
+        });
+      }
+    });
+
+    // 4. Workspace Actions
+    const wsActions = [
+      {
+        title: 'Reset Window Layout',
+        sub: 'Restore all open windows to clean default cascade',
+        tag: 'ACTION',
+        run: () => wm.resetLayout()
+      },
+      {
+        title: 'Snap Focused Window Left',
+        sub: 'Dock active window to left 50% of workspace',
+        tag: 'ACTION',
+        run: () => {
+          if (focusedAppId) wm.snapWindow(focusedAppId, 'left');
+        }
+      },
+      {
+        title: 'Snap Focused Window Right',
+        sub: 'Dock active window to right 50% of workspace',
+        tag: 'ACTION',
+        run: () => {
+          if (focusedAppId) wm.snapWindow(focusedAppId, 'right');
+        }
+      },
+      {
+        title: hardcoreMode ? 'Disable Hardcore Mode' : 'Enable Hardcore Mode',
+        sub: 'Toggle TeamChat mentor hints and GeoIP verdict labels',
+        tag: 'MODE',
+        run: () => toggleHardcoreMode()
+      },
+      {
+        title: 'Auto-Arrange Desktop Icons',
+        sub: 'Reset all desktop icons to the default left-column grid',
+        tag: 'DESKTOP',
+        run: () => autoArrangeDesktopIcons()
+      },
+      {
+        title: 'Minimize All Windows',
+        sub: 'Minimize all open windows to show the desktop',
+        tag: 'DESKTOP',
+        run: () => wm.minimizeAll()
+      }
+    ];
+
+    wsActions.forEach((act) => {
+      const hay = (act.title + ' ' + act.sub).toLowerCase();
+      if (!qLower || hay.indexOf(qLower) !== -1) {
+        items.push(act);
+      }
+    });
+
+    return items;
+  }
+
+  function openCommandPalette() {
+    closeCommandPalette();
+    hidePivotMenu();
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'cmd-palette-backdrop';
+    backdrop.innerHTML =
+      '<div class="cmd-palette-modal" role="dialog" aria-label="Command Palette">' +
+        '<div class="cmd-palette-input-wrap">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8b949e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
+          '<input type="text" class="cmd-palette-input" placeholder="Open app, switch case (INC-2026-05), Reset Layout, or paste IOC..." autocomplete="off" spellcheck="false">' +
+          '<span class="cmd-palette-esc">ESC</span>' +
+        '</div>' +
+        '<div class="cmd-palette-list" role="listbox"></div>' +
+      '</div>';
+
+    const inputEl = backdrop.querySelector('.cmd-palette-input');
+    const listEl = backdrop.querySelector('.cmd-palette-list');
+
+    let currentItems = [];
+    let activeIdx = 0;
+
+    function renderList() {
+      currentItems = buildCommandPaletteItems(inputEl.value);
+      if (activeIdx >= currentItems.length) activeIdx = 0;
+
+      if (currentItems.length === 0) {
+        listEl.innerHTML = '<div class="cmd-palette-empty">No matching commands, apps, or cases.</div>';
+        return;
+      }
+
+      listEl.innerHTML = currentItems
+        .map(
+          (item, idx) =>
+            '<button type="button" class="cmd-palette-item' + (idx === activeIdx ? ' is-active' : '') + '" data-cmd-idx="' + idx + '">' +
+              '<span class="cmd-palette-item-left">' +
+                '<span class="cmd-palette-item-title">' + escapeHtml(item.title) + '</span>' +
+                '<span class="cmd-palette-item-sub">' + escapeHtml(item.sub) + '</span>' +
+              '</span>' +
+              '<span class="cmd-palette-item-tag">' + escapeHtml(item.tag) + '</span>' +
+            '</button>'
+        )
+        .join('');
+
+      listEl.querySelectorAll('.cmd-palette-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = currentItems[Number(btn.dataset.cmdIdx)];
+          if (item) {
+            closeCommandPalette();
+            item.run();
+          }
+        });
+      });
+
+      const activeBtn = listEl.querySelector('.cmd-palette-item.is-active');
+      if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+        activeBtn.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    inputEl.addEventListener('input', () => {
+      activeIdx = 0;
+      renderList();
+    });
+
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (currentItems.length > 0) {
+          activeIdx = (activeIdx + 1) % currentItems.length;
+          renderList();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (currentItems.length > 0) {
+          activeIdx = (activeIdx - 1 + currentItems.length) % currentItems.length;
+          renderList();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const item = currentItems[activeIdx];
+        if (item) {
+          closeCommandPalette();
+          item.run();
+        }
+      }
+    });
+
+    backdrop.addEventListener('pointerdown', (e) => {
+      if (e.target === backdrop) {
+        closeCommandPalette();
+      }
+    });
+
+    document.body.appendChild(backdrop);
+    activeCmdPaletteEl = backdrop;
+    renderList();
+    setTimeout(() => inputEl.focus(), 10);
   }
 
   /* ------------------------------------------------------------------------
      Export Clean Global Namespace
      ------------------------------------------------------------------------ */
-  global.CTIOS = {
-    version: '0.3.0-phase3',
+  const CTIOS = {
+    version: '1.0.0',
     constants: {
       TOP_BAR_HEIGHT: TOP_BAR_HEIGHT,
       DOCK_CLEARANCE: DOCK_CLEARANCE
     },
+    pendingBrowserPivot: null,
+    pendingDecoderInput: null,
+    pendingGraphNode: null,
     bus: bus,
     wm: wm,
+    attachSplitter: attachSplitter,
+    showPivotMenu: showPivotMenu,
+    hidePivotMenu: hidePivotMenu,
+    pivotToBrowser: pivotToBrowser,
+    sendToDecoder: sendToDecoder,
+    pinToGraph: pinToGraph,
+    openCommandPalette: openCommandPalette,
+    closeCommandPalette: closeCommandPalette,
+    autoArrangeDesktopIcons: autoArrangeDesktopIcons,
+    appendToScratchpad: appendToScratchpad,
+    linkifyIocsHtml: linkifyIocsHtml,
+    bindIocPivotDelegation: bindIocPivotDelegation,
+    isHardcoreMode: isHardcoreMode,
+    setHardcoreMode: setHardcoreMode,
+    toggleHardcoreMode: toggleHardcoreMode,
+    showToast: showToast,
+    getUnlockedStages: getUnlockedStages,
+    isStageUnlocked: isStageUnlocked,
+    getActiveCaseLogs: getActiveCaseLogs,
+    getActiveCaseEmails: getActiveCaseEmails,
+    unlockCaseStage: unlockCaseStage,
+    resetCaseStages: resetCaseStages,
+    notifyMilestone: notifyMilestone,
+    registerCase: registerCase,
+    getCase: getCase,
+    getAllCases: getAllCases,
+    getActiveCase: getActiveCase,
+    setActiveCase: setActiveCase,
+    getCaseProgress: getCaseProgress,
+    recordCaseProgress: recordCaseProgress,
     registerApp: registerApp,
     getApp: getApp,
     getAllApps: getAllApps,
@@ -889,5 +2724,13 @@
     init: init
   };
 
+  Object.defineProperty(CTIOS, 'activeCaseId', {
+    get: function () {
+      return activeCaseId;
+    },
+    enumerable: true
+  });
+
+  global.CTIOS = CTIOS;
   document.addEventListener('DOMContentLoaded', init);
 })(window);

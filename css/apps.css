@@ -95,23 +95,75 @@
   font-family: var(--font-mono);
 }
 
+/* Reusable Resizable Splitters (Vertical & Horizontal) */
+.os-splitter {
+  flex-shrink: 0;
+  position: relative;
+  background-color: transparent;
+  z-index: 4;
+  touch-action: none;
+}
+
+.os-splitter::after {
+  content: "";
+  position: absolute;
+  background-color: var(--border-subtle);
+  transition: background-color 110ms ease;
+}
+
+.os-splitter-vertical {
+  width: 5px;
+  margin: 0 -2px;
+  cursor: col-resize;
+}
+
+.os-splitter-vertical::after {
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+}
+
+.os-splitter-horizontal {
+  height: 5px;
+  margin: -2px 0;
+  cursor: row-resize;
+}
+
+.os-splitter-horizontal::after {
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 1px;
+}
+
+.os-splitter:hover::after,
+.os-splitter.is-dragging::after {
+  background-color: var(--accent-blue);
+}
+
+.os-splitter[hidden] {
+  display: none;
+}
+
 /* ==========================================================================
    1. Mail Client (Thunderbird / Proton Dark Style)
    ========================================================================== */
 .mail-app {
   height: 100%;
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  display: flex;
   background-color: var(--bg-surface);
   overflow: hidden;
 }
 
 .mail-sidebar {
+  width: 248px;
+  flex: 0 0 248px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--border-subtle);
   background-color: var(--bg-panel);
   min-height: 0;
+  min-width: 160px;
 }
 
 .mail-sidebar-header {
@@ -226,6 +278,7 @@
 
 /* Main Reader Pane */
 .mail-reader {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -493,6 +546,11 @@
   border-color: rgba(63, 185, 80, 0.3);
 }
 
+.logs-type-pill.type-vpn {
+  color: #e3b341;
+  border-color: rgba(210, 153, 34, 0.38);
+}
+
 .logs-empty {
   padding: 28px 16px;
   text-align: center;
@@ -504,12 +562,15 @@
 /* Bottom Event Detail Inspector */
 .logs-inspector {
   height: 205px;
-  flex-shrink: 0;
-  border-top: 1px solid var(--border-strong);
+  flex: 0 0 205px;
   background-color: var(--bg-panel);
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.logs-inspector[hidden] {
+  display: none;
 }
 
 .logs-inspector-header {
@@ -600,14 +661,14 @@
 }
 
 .browser-tab {
-  padding: 6px 14px;
+  padding: 6px 10px;
   border: 1px solid transparent;
   border-bottom: none;
   border-radius: 5px 5px 0 0;
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
@@ -973,18 +1034,19 @@
    ========================================================================== */
 .chat-app {
   height: 100%;
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
+  display: flex;
   background-color: var(--bg-surface);
   overflow: hidden;
 }
 
 .chat-sidebar {
+  width: 210px;
+  flex: 0 0 210px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--border-subtle);
   background-color: var(--bg-panel);
   min-height: 0;
+  min-width: 150px;
 }
 
 .chat-workspace-head {
@@ -1103,6 +1165,7 @@
 
 /* Chat Main Pane */
 .chat-main {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1611,4 +1674,1315 @@
   .mitre-grid {
     grid-template-columns: 1fr;
   }
+}
+
+
+/* ==========================================================================
+   7. OSINT Browser — GeoIP Infrastructure Map (Phase 4)
+   ========================================================================== */
+.geoip-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.geoip-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.geoip-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.geoip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.geoip-dot-hq {
+  background-color: #58a6ff;
+}
+
+.geoip-dot-malicious {
+  background-color: #f85149;
+}
+
+.geoip-dot-clean {
+  background-color: #3fb950;
+}
+
+.browser-geoip-pane {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 18px 18px;
+  min-height: 0;
+}
+
+.browser-geoip-pane[hidden],
+.browser-viewport[hidden] {
+  display: none;
+}
+
+.geoip-map-frame {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: #0b0f16;
+  overflow: hidden;
+  margin-bottom: 12px;
+  user-select: none;
+}
+
+.geoip-leaflet-map {
+  width: 100%;
+  height: 310px;
+  background-color: #0b0f16;
+  font-family: var(--font-ui);
+}
+
+/* Dark Utilitarian Leaflet Control & Attribution Overrides */
+.geoip-leaflet-map .leaflet-control-zoom {
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
+  overflow: hidden;
+}
+
+.geoip-leaflet-map .leaflet-bar a {
+  width: 26px;
+  height: 26px;
+  line-height: 24px;
+  background-color: rgba(22, 27, 34, 0.94);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.geoip-leaflet-map .leaflet-bar a:last-child {
+  border-bottom: none;
+}
+
+.geoip-leaflet-map .leaflet-bar a:hover {
+  background-color: var(--bg-titlebar);
+  color: #ffffff;
+}
+
+.geoip-leaflet-map .leaflet-bar a.leaflet-disabled {
+  background-color: rgba(13, 17, 23, 0.85);
+  color: var(--text-muted);
+}
+
+.geoip-leaflet-map .leaflet-control-attribution {
+  background-color: rgba(13, 17, 23, 0.78) !important;
+  color: var(--text-muted) !important;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 1px 6px;
+  border-top-left-radius: 4px;
+}
+
+.geoip-leaflet-map .leaflet-control-attribution a {
+  color: var(--text-secondary) !important;
+  text-decoration: none;
+}
+
+.geoip-leaflet-map .leaflet-control-attribution a:hover {
+  color: var(--text-primary) !important;
+}
+
+/* Dark Utilitarian Leaflet Tooltips */
+.geoip-leaflet-map .leaflet-tooltip.geoip-tip {
+  background-color: rgba(22, 27, 34, 0.96);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 3px 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+}
+
+.geoip-leaflet-map .leaflet-tooltip-top.geoip-tip::before {
+  border-top-color: var(--border-strong);
+}
+
+.geoip-leaflet-map .leaflet-tooltip-bottom.geoip-tip::before {
+  border-bottom-color: var(--border-strong);
+}
+
+.geoip-leaflet-map .leaflet-tooltip.geoip-tip .tip-ip {
+  color: var(--text-secondary);
+}
+
+/* Custom Leaflet DivIcon Markers */
+.geoip-div-icon {
+  background: transparent;
+  border: none;
+}
+
+.geoip-pin {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.geoip-pin-hq {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background-color: #58a6ff;
+  border: 1.5px solid #0d1117;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+.geoip-pin-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid #0d1117;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+.geoip-pin-dot.is-malicious {
+  background-color: #f85149;
+}
+
+.geoip-pin-dot.is-clean {
+  background-color: #3fb950;
+}
+
+.geoip-pin.is-selected .geoip-pin-dot {
+  width: 12px;
+  height: 12px;
+}
+
+.geoip-pulse-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid #f85149;
+  opacity: 0.75;
+  animation: geoip-pulse 1.9s ease-out infinite;
+  pointer-events: none;
+}
+
+.geoip-pulse-ring.is-clean {
+  border-color: #3fb950;
+  animation: none;
+  opacity: 0.6;
+}
+
+@keyframes geoip-pulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.geoip-offline-fallback {
+  height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  gap: 6px;
+}
+
+.geoip-quick-ips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+
+/* ==========================================================================
+   8. Phase 5: LogViewer Regex Mode, Code/Paste Search & Threat Forum
+   ========================================================================== */
+.logs-search-group {
+  flex: 1;
+  min-width: 185px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.logs-search-group .logs-search-input {
+  flex: 1;
+  min-width: 120px;
+}
+
+.logs-search-input.is-invalid {
+  border-color: #f85149 !important;
+}
+
+.logs-regex-toggle {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 0 8px;
+  min-width: 30px;
+}
+
+.logs-regex-presets {
+  max-width: 152px;
+}
+
+.logs-regex-error {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background-color: rgba(218, 54, 51, 0.16);
+  border: 1px solid rgba(248, 81, 73, 0.45);
+  color: #ff7b72;
+  white-space: nowrap;
+}
+
+.logs-regex-error[hidden] {
+  display: none;
+}
+
+mark.regex-match {
+  background-color: rgba(210, 153, 34, 0.28);
+  color: #f2cc60;
+  padding: 0 1px;
+  border-radius: 2px;
+}
+
+/* Code / Paste Search Cards */
+.code-result-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-panel);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.code-result-head {
+  padding: 9px 12px;
+  background-color: var(--bg-titlebar-inactive);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.code-result-title {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.code-result-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.code-platform-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.code-snippet-pre {
+  margin: 0;
+  padding: 11px 14px;
+  background-color: #0b0f16;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Threat Forum Actor Dossier & Posts */
+.forum-post-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: #0b0f16;
+  margin-top: 10px;
+  overflow: hidden;
+}
+
+.forum-post-head {
+  padding: 7px 10px;
+  background-color: var(--bg-surface-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.forum-post-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.forum-post-date {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.forum-post-body {
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.browser-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.browser-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.browser-tab {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+
+/* ==========================================================================
+   9. Phase 6: Decoder (CyberChef Lite) & Malware Sandbox Tab
+   ========================================================================== */
+.decoder-app {
+  height: 100%;
+  display: flex;
+  background-color: var(--bg-surface);
+  overflow: hidden;
+}
+
+.decoder-left {
+  width: 245px;
+  flex: 0 0 245px;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-panel);
+  min-height: 0;
+  min-width: 205px;
+}
+
+.decoder-section-head {
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-titlebar-inactive);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.decoder-recipe-head {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.decoder-badge-sub {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.decoder-ops-palette {
+  padding: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.decoder-op-chip {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+
+.decoder-op-chip:hover {
+  background-color: var(--bg-titlebar);
+  border-color: var(--border-strong);
+}
+
+.decoder-recipe-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+}
+
+.decoder-recipe-empty {
+  padding: 12px 10px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.decoder-step-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  overflow: hidden;
+}
+
+.decoder-step-head {
+  padding: 5px 8px;
+  background-color: var(--bg-surface-elevated);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.decoder-step-name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.decoder-step-num {
+  color: var(--accent-blue);
+}
+
+.decoder-step-ctrls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.decoder-step-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  background-color: var(--bg-panel);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.decoder-step-btn:hover:not(:disabled) {
+  background-color: var(--bg-titlebar);
+  color: var(--text-primary);
+}
+
+.decoder-step-btn.btn-remove:hover {
+  background-color: rgba(218, 54, 51, 0.25);
+  border-color: rgba(248, 81, 73, 0.5);
+  color: #ff7b72;
+}
+
+.decoder-step-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.decoder-step-params {
+  padding: 6px 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.decoder-param-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.decoder-param-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.decoder-param-input,
+.decoder-param-select {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+/* Decoder Right Input / Output Panes */
+.decoder-right {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.decoder-io-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.decoder-input-pane {
+  flex: 1;
+}
+
+.decoder-output-pane {
+  height: 215px;
+  flex: 0 0 215px;
+}
+
+.decoder-io-head {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-titlebar-inactive);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.decoder-io-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+
+.decoder-io-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.decoder-io-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.decoder-bake-status {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  color: var(--text-secondary);
+}
+
+.decoder-bake-status.is-ok {
+  color: #56d364;
+  border-color: rgba(63, 185, 80, 0.35);
+}
+
+.decoder-bake-status.is-err {
+  color: #ff7b72;
+  border-color: rgba(248, 81, 73, 0.45);
+  background-color: rgba(218, 54, 51, 0.14);
+}
+
+.decoder-textarea {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  border: none;
+  outline: none;
+  padding: 10px 12px;
+  background-color: #0b0f16;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.decoder-output {
+  background-color: #0d121a;
+}
+
+/* ==========================================================================
+   Malware Sandbox Detonation Report (OSINT Browser Tab)
+   ========================================================================== */
+.sandbox-subtabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-titlebar-inactive);
+  flex-wrap: wrap;
+}
+
+.sandbox-subtab {
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.sandbox-subtab:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.sandbox-subtab.is-active {
+  background-color: rgba(88, 166, 255, 0.14);
+  border-color: rgba(88, 166, 255, 0.45);
+  color: var(--accent-blue);
+}
+
+.sandbox-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.sandbox-tree-node {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: #0b0f16;
+}
+
+.sandbox-tree-proc {
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sandbox-tree-pid {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.sandbox-tree-cmd {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.sandbox-persist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sandbox-persist-item {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: #0b0f16;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.sandbox-persist-kind {
+  display: inline-block;
+  font-size: 10px;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: #e3b341;
+  margin-bottom: 4px;
+}
+
+.sandbox-persist-path {
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.sandbox-persist-val {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.sandbox-strings-pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: #0b0f16;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+
+/* ==========================================================================
+   10. Phase 7: Intel Graph Link Analysis & Terminal Grep Highlights
+   ========================================================================== */
+.graph-app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  overflow: hidden;
+}
+
+.graph-toolbar {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.graph-add-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.graph-type-select {
+  width: 112px;
+}
+
+.graph-label-input {
+  width: 190px;
+}
+
+.graph-edge-label-select {
+  width: 126px;
+}
+
+.graph-sep {
+  width: 1px;
+  height: 18px;
+  background-color: var(--border-subtle);
+  margin: 0 2px;
+}
+
+.graph-zoom-group {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.graph-zoom-readout {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  min-width: 36px;
+  text-align: right;
+}
+
+.graph-status-banner {
+  padding: 5px 12px;
+  border-bottom: 1px solid rgba(88, 166, 255, 0.35);
+  background-color: rgba(88, 166, 255, 0.1);
+  color: #a5d6ff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.graph-status-banner[hidden] {
+  display: none;
+}
+
+.graph-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  background-color: #0b0f16;
+  background-image: radial-gradient(rgba(72, 79, 88, 0.35) 1px, transparent 1px);
+  background-size: 20px 20px;
+  user-select: none;
+}
+
+.graph-stage.is-panning {
+  cursor: grabbing;
+}
+
+.graph-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3200px;
+  height: 2200px;
+  transform-origin: 0 0;
+}
+
+.graph-edges-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.graph-edge-group {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.graph-edge-text {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  fill: #c9d1d9;
+  pointer-events: none;
+}
+
+.graph-nodes-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.graph-node {
+  position: absolute;
+  width: 166px;
+  height: 54px;
+  padding: 6px 9px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--node-accent, var(--accent-blue));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  transition: border-color 100ms ease, box-shadow 100ms ease;
+}
+
+.graph-node:hover {
+  border-color: var(--border-strong);
+}
+
+.graph-node.is-selected {
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 1px rgba(88, 166, 255, 0.4), 0 6px 16px rgba(0, 0, 0, 0.55);
+}
+
+.graph-node.is-connect-source {
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 0 1px rgba(210, 153, 34, 0.55);
+}
+
+.graph-node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.graph-node-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--node-accent, var(--accent-blue));
+}
+
+.graph-node-type {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.graph-node-label {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.graph-empty-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-subtle);
+  background-color: rgba(13, 17, 23, 0.88);
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+  max-width: 420px;
+  pointer-events: none;
+}
+
+.graph-empty-hint[hidden] {
+  display: none;
+}
+
+.graph-inspector {
+  padding: 7px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.graph-inspector[hidden] {
+  display: none;
+}
+
+.graph-insp-title {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.graph-insp-label,
+.graph-insp-edge-label {
+  flex: 1;
+  min-width: 140px;
+  height: 26px;
+}
+
+.graph-insp-type {
+  width: 120px;
+  height: 26px;
+}
+
+.term-grep-match {
+  background-color: rgba(210, 153, 34, 0.3);
+  color: #f2cc60;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* ==========================================================================
+   Phase 8: Hardcore Mode, Multi-Stage Badges & Detection Engineering UI
+   ========================================================================== */
+.geoip-dot-neutral {
+  background-color: #d29922;
+}
+
+.geoip-pin-dot.is-neutral {
+  background-color: #d29922;
+}
+
+.geoip-pulse-ring.is-neutral {
+  border-color: #d29922;
+  opacity: 0.7;
+}
+
+.logs-new-badge,
+.mail-tag-new {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  margin-right: 6px;
+  background-color: rgba(248, 81, 73, 0.18);
+  border: 1px solid rgba(248, 81, 73, 0.48);
+  color: #ff7b72;
+  vertical-align: middle;
+}
+
+.mail-tag-new {
+  margin-right: 0;
+}
+
+.logs-table tbody tr.is-new-stage {
+  background-color: rgba(248, 81, 73, 0.05);
+}
+
+.logs-table tbody tr.is-new-stage:hover {
+  background-color: rgba(248, 81, 73, 0.1);
+}
+
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.chat-stage-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background-color: rgba(210, 153, 34, 0.15);
+  border: 1px solid rgba(210, 153, 34, 0.4);
+  color: #d29922;
+}
+
+.chat-alert-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background-color: rgba(248, 81, 73, 0.18);
+  border: 1px solid rgba(248, 81, 73, 0.45);
+  color: #ff7b72;
+}
+
+.chat-msg.is-stage-alert {
+  background-color: rgba(248, 81, 73, 0.06);
+  border: 1px solid rgba(248, 81, 73, 0.25);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+}
+
+.chat-hardcore-banner {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #ff7b72;
+  background-color: rgba(248, 81, 73, 0.1);
+  border: 1px solid rgba(248, 81, 73, 0.35);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+}
+
+.hardcore-review-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background-color: rgba(248, 81, 73, 0.16);
+  border: 1px solid rgba(248, 81, 73, 0.45);
+  color: #ff7b72;
+}
+
+/* Detection Engineering (Sigma / YARA) Panel in CaseNotes */
+.detection-section {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-panel);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detection-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.detection-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.detection-desc {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.detection-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.detection-editor {
+  width: 100%;
+  min-height: 168px;
+  resize: vertical;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: #0d1117;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  outline: none;
+  tab-size: 2;
+}
+
+.detection-editor:focus {
+  border-color: var(--border-focus);
+}
+
+.detection-result-box {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detection-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detection-result-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.detection-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.detection-metric-card {
+  padding: 8px 10px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.detection-metric-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.detection-metric-val {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.detection-metric-val.is-ok {
+  color: var(--accent-green);
+}
+
+.detection-metric-val.is-bad {
+  color: var(--accent-red);
+}
+
+.detection-metric-val.is-warn {
+  color: var(--accent-amber);
+}
+
+.detection-detail-list {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
