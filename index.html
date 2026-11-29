@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SENTINEL OS // Analyst Workstation</title>
+  <link rel="stylesheet" href="css/os.css">
+  <link rel="stylesheet" href="css/apps.css">
+  <script defer src="js/os.js"></script>
+  <script defer src="js/data/case01.js"></script>
+  <script defer src="js/apps/registry.js"></script>
+  <script defer src="js/apps/mail.js"></script>
+  <script defer src="js/apps/logs.js"></script>
+  <script defer src="js/apps/browser.js"></script>
+  <script defer src="js/apps/terminal.js"></script>
+  <script defer src="js/apps/teamchat.js"></script>
+  <script defer src="js/apps/notes.js"></script>
+</head>
+<body>
+  <div id="os-root" class="os-root">
+    <!-- Top System Bar -->
+    <header id="topbar" class="topbar" role="banner">
+      <div class="topbar-section topbar-left">
+        <span class="os-brand-mark" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+        </span>
+        <span class="os-brand-text">SENTINEL OS <span class="topbar-sep">//</span> <span class="os-brand-sub">Analyst Workstation</span></span>
+      </div>
+
+      <div class="topbar-section topbar-center">
+        <div class="case-pill" title="Active Incident Workspace">
+          <span class="status-dot status-dot-active" aria-hidden="true"></span>
+          <span class="case-pill-text">INC-2026-01: Active</span>
+        </div>
+      </div>
+
+      <div class="topbar-section topbar-right">
+        <div class="sys-indicator" title="Encrypted Corporate Tunnel Active">
+          <span class="status-dot status-dot-vpn" aria-hidden="true"></span>
+          <span class="sys-indicator-text">VPN: Connected (EU-Central)</span>
+        </div>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <div class="sys-icon" title="Network: eth0 (10.42.8.14) - Connected" aria-label="Network Connected">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+            <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+            <circle cx="12" cy="20" r="1" fill="currentColor"/>
+          </svg>
+        </div>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <time id="topbar-clock" class="topbar-clock" aria-live="off">--:--:--</time>
+      </div>
+    </header>
+
+    <!-- Desktop Workspace -->
+    <main id="desktop" class="desktop" aria-label="Desktop Workspace">
+      <!-- Subtle Workstation Watermark -->
+      <div class="desktop-watermark" aria-hidden="true">
+        <div class="watermark-title">SENTINEL OS</div>
+        <div class="watermark-meta">CTI WORKSTATION &middot; BUILD 26.04 LTS &middot; ISOLATED LAB</div>
+      </div>
+
+      <!-- Left-Aligned Desktop App Shortcuts -->
+      <nav id="desktop-icons" class="desktop-icons" aria-label="Desktop Applications"></nav>
+
+      <!-- Window Stacking Layer -->
+      <div id="window-layer" class="window-layer"></div>
+    </main>
+
+    <!-- Bottom Application Dock -->
+    <footer id="dock-container" class="dock-container" role="contentinfo">
+      <nav id="dock" class="dock" aria-label="Application Dock"></nav>
+    </footer>
+  </div>
+</body>
+</html>
